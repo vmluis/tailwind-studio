@@ -55,6 +55,9 @@ pnpm test:e2e         # Playwright checks on generated sites
 pnpm tauri build      # produces src-tauri/target/release/bundle/{app,dmg}
 ```
 
+Latest verified build: `Tailwind Studio.app` (6.04 MiB) +
+`Tailwind Studio_0.1.0_aarch64.dmg` (4.78 MiB).
+
 ## Documentation
 
 - `AGENTS.md` — persistent engineering instructions

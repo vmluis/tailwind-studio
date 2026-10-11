@@ -52,10 +52,12 @@ project migration + repair, component definition/instance/sync/detach.
    browser filtered and documented).
 
 ### `pnpm tauri build`
-**PASS** — release build finished in ~2m:
-- `src-tauri/target/release/bundle/macos/Tailwind Studio.app` (4.85 MiB)
-- `src-tauri/target/release/bundle/dmg/Tailwind Studio_0.1.0_aarch64.dmg` (2.39 MiB)
+**PASS** — release build finished in ~2.5m (final build with original branding):
+- `src-tauri/target/release/bundle/macos/Tailwind Studio.app` (6.04 MiB)
+- `src-tauri/target/release/bundle/dmg/Tailwind Studio_0.1.0_aarch64.dmg` (4.78 MiB)
 - Internal binary: `tailwind-studio` (renamed from template `tauri-app`).
+- Original app icon (sky→indigo gradient, TW monogram + tail swoosh) generated
+  from SVG with `sips`/`iconutil`; pixel-sampled to verify the artwork renders.
 
 ### App launch smoke
 **PASS** — release binary launched and stayed running (10s) with no stderr
