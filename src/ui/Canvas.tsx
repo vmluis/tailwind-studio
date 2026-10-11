@@ -1,0 +1,581 @@
+/**
+ * Visual canvas — the editable iframe with selection chrome.
+ *
+ * The iframe renders the real page (Tailwind compiled live by the Tailwind
+ * runtime). The parent draws hover/selection/drop-indicator overlays *outside*
+ * the iframe so editor chrome can never leak into exported HTML.
+ *
+ * Sync strategy: on document change we diff the IR tree and send targeted
+ * patches (classes/attrs/text) when the structure is unchanged; a full
+ * re-render happens on structural changes only.
+ */
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "../state/store";
+import { canvasEditorScript } from "../core/canvasScript";
+import { buildDocument, collectInlineCss } from "../core/buildDoc";
+import { serializeBodyContent } from "../core/serialize";
+import { isElementNode, walkTree, type EditorNode } from "../core/types";
+import { loadTailwindRuntime } from "../core/compile";
+import { preloadAssets, inlineAssetUrls } from "../state/assets";
+import { dragBus, useLibraryDrag } from "../state/dragBus";
+import { nestingViolation } from "../core/tree";
+import { BUILTIN_COMPONENTS } from "../core/components";
+
+interface Rect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+interface DragState {
+  componentId: string;
+  clientX: number;
+  clientY: number;
+  valid: boolean;
+}
+
+interface DropTarget {
+  parentId: string;
+  position: { kind: "before"; refId: string } | { kind: "after"; refId: string } | { kind: "append" } | { kind: "prepend" };
+  lineRect: Rect | null;
+}
+
+/** Serializes the active page body for the canvas. */
+function useCanvasBody(): string {
+  const project = useStore((s) => s.project);
+  const activePageId = useStore((s) => s.activePageId);
+  const page = useStore((s) => s.activePage());
+  return useMemo(() => {
+    if (!page) return "";
+    const html = serializeBodyContent(page.root, { includeIds: true });
+    return inlineAssetUrls(html, project!, useStore.getState().projectDir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, activePageId, page?.root]);
+}
+
+export function Canvas() {
+  const store = useStore();
+  const { project, projectDir, page, viewport, zoom, previewDark, selectedIds } = {
+    project: useStore((s) => s.project),
+    projectDir: useStore((s) => s.projectDir),
+    page: useStore((s) => s.activePage()),
+    viewport: useStore((s) => s.viewport),
+    zoom: useStore((s) => s.zoom),
+    previewDark: useStore((s) => s.previewDark),
+    selectedIds: useStore((s) => s.selectedIds),
+  };
+  void store;
+
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const lastStructure = useRef<string>("");
+  const readyRef = useRef(false);
+  const bodyHtml = useCanvasBody();
+
+  const [hoverRect, setHoverRect] = useState<Rect | null>(null);
+  const hoverIdRef = useRef<string | null>(null);
+  const [selectedRects, setSelectedRects] = useState<Record<string, Rect>>({});
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [assetsReady, setAssetsReady] = useState(true);
+  const libraryDrag = useLibraryDrag();
+
+  const runtimeScriptRef = useRef<string>("");
+  const editorScript = useMemo(() => canvasEditorScript(), []);
+
+  // Preload assets for the current project.
+  useEffect(() => {
+    if (!project) return;
+    let cancelled = false;
+    setAssetsReady(false);
+    preloadAssets(project, projectDir).then(() => {
+      if (!cancelled) setAssetsReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [project, projectDir]);
+
+  /** Posts a message to the iframe. */
+  const post = useCallback((message: unknown) => {
+    const iframe = iframeRef.current;
+    if (iframe?.contentWindow) iframe.contentWindow.postMessage(message, "*");
+  }, []);
+
+  /** rAF-coalesced rect requests. */
+  const rectRequest = useRef<number | null>(null);
+  const requestRects = useCallback(() => {
+    if (rectRequest.current !== null) return;
+    rectRequest.current = requestAnimationFrame(() => {
+      rectRequest.current = null;
+      post({ type: "requestRects", ids: [...useStore.getState().selectedIds, hoverIdRef.current ?? ""].filter(Boolean) });
+    });
+  }, [post]);
+
+  /** Structural signature of a tree — cheap comparison for full vs patch. */
+  const structureSignature = useCallback((root: EditorNode): string => {
+    const parts: string[] = [];
+    walkTree(root, (n) => parts.push(`${n.id}:${n.tag}:${n.children.length}:${n.children.map((c) => c.id).join(",")}`));
+    return parts.join("|");
+  }, []);
+
+  /** Full (re)render of the iframe document. */
+  const fullRender = useCallback(() => {
+    const state = useStore.getState();
+    const activePage = state.activePage();
+    if (!activePage || !state.project) return;
+    const html = serializeBodyContent(activePage.root, { includeIds: true });
+    const inlined = inlineAssetUrls(html, state.project, state.projectDir);
+    const doc = buildDocument({
+      project: state.project,
+      page: activePage,
+      context: "canvas",
+      bodyHtml: inlined,
+      tailwindRuntimeScript: runtimeScriptRef.current,
+      editorScript,
+      inlineCss: collectInlineCss(state.project, activePage),
+      dark: state.previewDark,
+    });
+    readyRef.current = false;
+    const iframe = iframeRef.current;
+    if (iframe) iframe.srcdoc = doc;
+    lastStructure.current = structureSignature(activePage.root);
+  }, [editorScript, structureSignature]);
+
+  // Preload the Tailwind runtime script text; re-render once available.
+  useEffect(() => {
+    loadTailwindRuntime()
+      .then((text) => {
+        runtimeScriptRef.current = text;
+        lastStructure.current = "";
+        readyRef.current = false;
+        const activePage = useStore.getState().activePage();
+        if (activePage) fullRender();
+      })
+      .catch(() => {
+        runtimeScriptRef.current = "";
+      });
+  }, [fullRender]);
+
+
+  // Full re-render when the structure changes; property-only changes are
+  // patched incrementally by the bodyHtml effect below.
+  useLayoutEffect(() => {
+    if (!page || !project) {
+      lastStructure.current = "";
+      return;
+    }
+    const signature = structureSignature(page.root);
+    if (signature !== lastStructure.current || !readyRef.current) {
+      fullRender();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, project, structureSignature, fullRender]);
+
+  // Dark class toggle without a full render.
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    const doc = iframe?.contentDocument;
+    if (doc?.documentElement) {
+      doc.documentElement.classList.toggle("dark", previewDark);
+    }
+  }, [previewDark]);
+
+  // Interact mode: preview toggling.
+  useEffect(() => {
+    post({ type: "setInteract", value: false });
+  }, [post]);
+
+  // React to selection changes: draw overlays + scroll when needed.
+  useEffect(() => {
+    if (!readyRef.current) return;
+    requestRects();
+  }, [selectedIds, requestRects]);
+
+  /** Builds patches by comparing the rendered HTML string vs the new one. */
+  const lastHtml = useRef<string>("");
+  useEffect(() => {
+    if (!readyRef.current || !page) return;
+    if (bodyHtml === lastHtml.current) return;
+    const patches = diffHtml(lastHtml.current, bodyHtml);
+    lastHtml.current = bodyHtml;
+    for (const patch of patches) post(patch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bodyHtml, page, post]);
+
+  // ---- messages from the iframe ----
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as Record<string, unknown> | undefined;
+      if (!data || typeof data !== "object" || typeof data["type"] !== "string") return;
+      // Only accept messages from our iframe.
+      const iframe = iframeRef.current;
+      if (iframe && event.source !== iframe.contentWindow) return;
+
+      switch (data["type"]) {
+        case "ready": {
+          readyRef.current = true;
+          const state = useStore.getState();
+          const activePage = state.activePage();
+          lastHtml.current = activePage ? serializeBodyContent(activePage.root, { includeIds: true }) : "";
+          requestRects();
+          break;
+        }
+        case "selection": {
+          const ids = (data["ids"] as string[]) ?? [];
+          const mode = (data["mode"] as string) ?? "replace";
+          useStore.getState().select(ids, mode === "toggle" ? "toggle" : "replace");
+          break;
+        }
+        case "hover": {
+          const id = (data["id"] as string) ?? null;
+          hoverIdRef.current = id;
+          if (!id) {
+            setHoverRect(null);
+          } else {
+            requestRects();
+          }
+          break;
+        }
+        case "rects": {
+          const entries = (data["entries"] as { id: string; rect: Rect | null }[]) ?? [];
+          const selected: Record<string, Rect> = {};
+          for (const entry of entries) {
+            if (!entry.rect) continue;
+            const state = useStore.getState();
+            if (state.selectedIds.includes(entry.id)) selected[entry.id] = entry.rect;
+            if (hoverIdRef.current === entry.id) setHoverRect(entry.rect);
+          }
+          setSelectedRects(selected);
+          break;
+        }
+        case "textCommit": {
+          const id = data["id"] as string;
+          const text = data["text"] as string;
+          if (id) useStore.getState().setTextOf(id, text);
+          break;
+        }
+        case "textCancel":
+          requestRects();
+          break;
+        case "dblclick": {
+          useStore.getState().select([(data["id"] as string) ?? ""].filter(Boolean));
+          break;
+        }
+        case "linkClicked": {
+          const href = (data["href"] as string) ?? "";
+          handleLink(href);
+          break;
+        }
+        case "dndTarget": {
+          const target = data["target"] as { id: string; position: string; rect: Rect } | null;
+          if (!target || !drag) {
+            setDropTarget(null);
+            return;
+          }
+          const state = useStore.getState();
+          const page = state.activePage();
+          if (!page) return;
+          const node = findNode(page.root, target.id);
+          if (!node) return;
+          const component = BUILTIN_COMPONENTS.find((c) => c.id === drag.componentId);
+          if (!component) return;
+          // Validate the drop with a probe insertion.
+          const probe = probeInsertion(page.root, node, target.position);
+          const valid = probe.valid;
+          setDropTarget({
+            parentId: probe.parentId,
+            position: probe.position,
+            lineRect: target.rect,
+          });
+          setDrag((d) => (d ? { ...d, valid } : d));
+          break;
+        }
+        case "scrolled":
+          requestRects();
+          break;
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drag, requestRects]);
+
+  // ---------- link handling ----------
+  const handleLink = (href: string): void => {
+    if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return;
+    const state = useStore.getState();
+    if (!state.project) return;
+    const fileName = href.replace(/^\.?\//, "").split("#")[0];
+    const targetPage = state.project.pages.find((p) => p.fileName === fileName);
+    if (targetPage) {
+      state.setActivePage(targetPage.id);
+      state.setStatus(`Navigated to ${targetPage.name}`, "info");
+    } else {
+      state.setStatus(`Link target “${href}” is external or missing.`, "info");
+    }
+  };
+
+  // Start/stop a canvas drag when the library or outline begins one.
+  useEffect(() => {
+    if (!libraryDrag) {
+      setDrag(null);
+      setDropTarget(null);
+      return;
+    }
+    setDrag({ componentId: libraryDrag.componentId, clientX: -9999, clientY: -9999, valid: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libraryDrag]);
+
+  // ---------- library drag & drop ----------
+  useEffect(() => {
+    if (!drag) return;
+    const onMove = (e: PointerEvent) => {
+      setDrag((d) => (d ? { ...d, clientX: e.clientX, clientY: e.clientY } : d));
+      const iframe = iframeRef.current;
+      if (!iframe) return;
+      const rect = iframe.getBoundingClientRect();
+      post({
+        type: "dndProbe",
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      });
+    };
+    const onUp = () => {
+      const state = useStore.getState();
+      const target = dropTarget;
+      if (target && drag?.valid) {
+        state.insertAtDrop(drag.componentId, { parentId: target.parentId, position: target.position });
+      }
+      setDrag(null);
+      setDropTarget(null);
+      dragBus.stop();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDrag(null);
+        setDropTarget(null);
+        dragBus.stop();
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [drag, dropTarget, post]);
+
+  // ---------- canvas keyboard: delete duplicates selection etc are handled globally ----------
+
+  const stageWidth = viewport.width;
+  const stageHeight = viewport.height;
+
+  const scale = zoom;
+
+  const dropIndicator = useMemo(() => {
+    if (!dropTarget || !dropTarget.lineRect) return null;
+    const r = dropTarget.lineRect;
+    const y = dropTarget.position.kind === "before" ? r.top : dropTarget.position.kind === "after" ? r.top + r.height : r.top + r.height / 2;
+    return { top: y, left: r.left, width: r.width };
+  }, [dropTarget]);
+
+  if (!page) {
+    return (
+      <div className="tw-canvas-empty">
+        <div className="tw-empty">
+          <div className="tw-empty-title">No page open</div>
+          <div className="tw-empty-hint">Create or open a project to start designing.</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tw-canvas" ref={scrollRef} onScroll={requestRects}>
+      <div
+        className="tw-canvas-stage"
+        style={{
+          width: stageWidth,
+          height: stageHeight,
+          transform: `scale(${scale})`,
+        }}
+      >
+        <iframe
+          ref={iframeRef}
+          className="tw-canvas-frame"
+          title="Page canvas"
+          sandbox="allow-scripts allow-forms allow-modals allow-popups"
+          onLoad={() => {
+            // srcdoc set imperatively; onLoad fires after each render.
+          }}
+        />
+        {/* hover outline */}
+        {hoverRect ? (
+          <div
+            className="tw-outline tw-outline-hover"
+            style={{ top: hoverRect.top, left: hoverRect.left, width: hoverRect.width, height: hoverRect.height }}
+          />
+        ) : null}
+        {/* selection outlines */}
+        {Object.entries(selectedRects).map(([id, rect]) => (
+          <div
+            key={id}
+            className="tw-outline tw-outline-selected"
+            style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
+          >
+            <span className="tw-outline-label">{selectedLabel(id)}</span>
+          </div>
+        ))}
+        {/* drop indicator */}
+        {dropIndicator ? (
+          <div
+            className={`tw-drop-line${drag?.valid ? "" : " is-invalid"}`}
+            style={{ top: dropIndicator.top, left: dropIndicator.left, width: dropIndicator.width }}
+          />
+        ) : null}
+      </div>
+
+      {/* drag ghost */}
+      {drag ? (
+        <div
+          className={`tw-drag-ghost${drag.valid === false ? " is-invalid" : ""}`}
+          style={{ left: drag.clientX + 12, top: drag.clientY + 12 }}
+        >
+          {componentName(drag.componentId)}
+        </div>
+      ) : null}
+
+      {!assetsReady ? (
+        <div className="tw-canvas-loading">Loading assets…</div>
+      ) : null}
+    </div>
+  );
+}
+
+function componentName(id: string): string {
+  return BUILTIN_COMPONENTS.find((c) => c.id === id)?.name ?? "Element";
+}
+
+function selectedLabel(id: string): string {
+  const state = useStore.getState();
+  const page = state.activePage();
+  if (!page) return "";
+  const node = findNode(page.root, id);
+  return node?.label || node?.tag || "";
+}
+
+function findNode(root: EditorNode, id: string): EditorNode | null {
+  let found: EditorNode | null = null;
+  walkTree(root, (n) => {
+    if (n.id === id) found = n;
+  });
+  return found;
+}
+
+/** Computes insertion validity and the effective parent for a drop probe. */
+function probeInsertion(
+  root: EditorNode,
+  node: EditorNode,
+  position: string,
+): { valid: boolean; parentId: string; position: DropTarget["position"] } {
+  const parent = findParentOf(root, node.id) ?? root;
+  if (position === "inside") {
+    const violation = isElementNode(node) ? nestingViolation(node.tag, "div") : null;
+    return { valid: violation === null, parentId: node.id, position: { kind: "append" } };
+  }
+  const kind = position === "before" ? "before" : "after";
+  return { valid: true, parentId: parent.id, position: { kind, refId: node.id } };
+}
+
+function findParentOf(root: EditorNode, id: string): EditorNode | null {
+  let parent: EditorNode | null = null;
+  walkTree(root, (n) => {
+    for (const c of n.children) {
+      if (c.id === id) parent = n;
+    }
+  });
+  return parent;
+}
+
+// ---------------------------------------------------------------------------
+// HTML diffing for incremental patches
+// ---------------------------------------------------------------------------
+
+/** Extracts (id → class attr / text) from serialized HTML with ids. */
+function parseIdMap(html: string): Map<string, { cls: string; text: string; attrs: Record<string, string> }> {
+  const map = new Map<string, { cls: string; text: string; attrs: Record<string, string> }>();
+  const tagRe = /<([a-z0-9-]+)((?:\s+[a-zA-Z-]+(?:="[^"]*")?)*)\s*>/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(html)) !== null) {
+    const attrsStr = m[2] ?? "";
+    const idMatch = attrsStr.match(/\sdata-tw-id="([^"]+)"/);
+    if (!idMatch) continue;
+    const id = idMatch[1]!;
+    const clsMatch = attrsStr.match(/\sclass="([^"]*)"/);
+    const attrs: Record<string, string> = {};
+    const attrRe = /\s([a-zA-Z-]+)(?:="([^"]*)")?/g;
+    let am: RegExpExecArray | null;
+    while ((am = attrRe.exec(attrsStr)) !== null) {
+      const name = am[1]!;
+      if (name === "data-tw-id") continue;
+      attrs[name] = am[2] ?? "";
+    }
+    map.set(id, { cls: clsMatch?.[1] ?? "", text: "", attrs });
+  }
+  // Text nodes: cheap text extraction between the tag and the next tag.
+  const parts = html.split(/(<[^>]+>)/);
+  let currentId: string | null = null;
+  for (const part of parts) {
+    if (part.startsWith("<") && part.endsWith(">")) {
+      const idMatch = part.match(/data-tw-id="([^"]+)"/);
+      currentId = idMatch ? idMatch[1]! : null;
+      continue;
+    }
+    if (currentId) {
+      const entry = map.get(currentId);
+      if (entry) entry.text += part;
+    }
+  }
+  return map;
+}
+
+function diffHtml(oldHtml: string, newHtml: string): unknown[] {
+  const before = parseIdMap(oldHtml);
+  const after = parseIdMap(newHtml);
+  const patches: unknown[] = [];
+  for (const [id, entry] of after) {
+    const prev = before.get(id);
+    if (!prev) continue; // new node: handled by full render elsewhere
+    if (prev.cls !== entry.cls) {
+      patches.push({ type: "patchClasses", id, classes: entry.cls });
+    }
+    if (prev.text.trim() !== entry.text.trim()) {
+      patches.push({ type: "patchText", id, text: decodeText(entry.text) });
+    }
+    for (const [name, value] of Object.entries(entry.attrs)) {
+      if (prev.attrs[name] !== value) {
+        patches.push({ type: "patchAttr", id, name, value });
+      }
+    }
+    for (const name of Object.keys(prev.attrs)) {
+      if (!(name in entry.attrs)) {
+        patches.push({ type: "patchAttr", id, name, value: null });
+      }
+    }
+  }
+  return patches;
+}
+
+function decodeText(htmlText: string): string {
+  return htmlText
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}

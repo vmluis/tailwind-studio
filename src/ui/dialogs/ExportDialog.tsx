@@ -1,0 +1,145 @@
+/** Export dialog — destination, options, progress and result. */
+
+import { useState } from "react";
+import { useStore } from "../../state/store";
+import { Modal } from "./Modal";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Field, Toggle } from "../controls";
+import { Icons } from "../icons";
+import { invoke } from "@tauri-apps/api/core";
+import type { ExportReport } from "../../core/export";
+
+export function ExportDialog() {
+  const open_ = useStore((s) => s.dialogs.export);
+  const setDialog = useStore.getState().setDialog;
+  const project = useStore((s) => s.project);
+  const lastExport = useStore((s) => s.lastExport);
+
+  const [destDir, setDestDir] = useState("");
+  const [minifyCss, setMinifyCss] = useState(false);
+  const [minifyHtml, setMinifyHtml] = useState(false);
+  const [skipUnusedAssets, setSkipUnusedAssets] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<ExportReport | null>(null);
+
+  if (!open_ || !project) return null;
+
+  const chooseDir = async (): Promise<void> => {
+    const dir = await open({ directory: true, title: "Export website to…" });
+    if (typeof dir === "string") setDestDir(dir);
+  };
+
+  const doExport = async (): Promise<void> => {
+    if (!destDir.trim()) {
+      setError("Choose a destination folder.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await useStore.getState().exportSite(destDir.trim(), { minifyCss, minifyHtml, skipUnusedAssets });
+      setReport(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Export website"
+      onClose={() => setDialog("export", false)}
+      footer={
+        <>
+          <div className="tw-dialog-status">
+            {error ? <span className="tw-error">{error}</span> : null}
+            {report ? (
+              <span className="tw-ok">
+                {report.files.length} files · {(report.totalBytes / 1024).toFixed(1)} KB · {report.cssClasses} CSS classes
+              </span>
+            ) : null}
+          </div>
+          <button className="tw-button tw-button-ghost" onClick={() => setDialog("export", false)}>
+            Close
+          </button>
+          {report ? (
+            <button
+              className="tw-button"
+              onClick={() => invoke("reveal_in_finder", { path: destDir.trim() }).catch(() => {})}
+            >
+              <Icons.Folder />
+              Reveal in Finder
+            </button>
+          ) : null}
+          <button className="tw-button tw-button-primary" onClick={doExport} disabled={busy}>
+            {busy ? "Building…" : "Export"}
+          </button>
+        </>
+      }
+    >
+      <p className="tw-dialog-hint">
+        Exports a static website: semantic HTML pages, Tailwind CSS compiled from your actual content, page
+        JavaScript and local assets. The project itself is never modified.
+      </p>
+
+      <Field label="Destination folder">
+        <div className="tw-row">
+          <input className="tw-input" value={destDir} readOnly placeholder="Choose a folder…" />
+          <button className="tw-button" onClick={chooseDir}>
+            Choose…
+          </button>
+        </div>
+      </Field>
+
+      <Field label="Options">
+        <div className="tw-stack">
+          <Toggle checked={minifyCss} onChange={setMinifyCss} label="Minify CSS" />
+          <Toggle checked={minifyHtml} onChange={setMinifyHtml} label="Minify HTML" />
+          <Toggle
+            checked={skipUnusedAssets}
+            onChange={setSkipUnusedAssets}
+            label="Copy only referenced assets"
+          />
+        </div>
+      </Field>
+
+      <div className="tw-dialog-list">
+        <div className="tw-dialog-list-title">Pages</div>
+        {project.pages.map((p) => (
+          <div key={p.id} className="tw-dialog-row">
+            <span>{p.fileName}</span>
+            <span className="tw-dialog-row-meta">
+              {p.hidden ? "hidden" : p.id === project.homepageId ? "index" : p.name}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {report && report.warnings.length > 0 ? (
+        <div className="tw-dialog-list">
+          <div className="tw-dialog-list-title">Warnings ({report.warnings.length})</div>
+          {report.warnings.map((w, i) => (
+            <div key={i} className="tw-dialog-row">
+              <span className="tw-warn">{w}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {report ? (
+        <div className="tw-dialog-list">
+          <div className="tw-dialog-list-title">Written files</div>
+          {report.files.slice(0, 30).map((f, i) => (
+            <div key={i} className="tw-dialog-row">
+              <span>{f}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {lastExport && !report ? null : null}
+    </Modal>
+  );
+}

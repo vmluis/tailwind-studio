@@ -1,0 +1,265 @@
+import { describe, expect, it } from "vitest";
+import {
+  createProject,
+  validateProject,
+  migrateProject,
+  buildThemeCss,
+  buildSafelistCss,
+} from "../src/core/project";
+import { SCHEMA_VERSION } from "../src/core/types";
+import { minifyCss, findReferencedAssets, findAssetsInCss } from "../src/core/export";
+import { buildDocument } from "../src/core/buildDoc";
+import { insertHtmlIntoProject, insertComponentIntoProject } from "./helpers";
+import { useStore } from "../src/state/store";
+import { importHtmlFiles, findLocalRefs } from "../src/core/import";
+import { tailwindEntryCss } from "../src/core/buildDoc";
+
+describe("project lifecycle", () => {
+  it("creates a project with one home page", () => {
+    const project = createProject("My Site");
+    expect(project.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(project.pages.length).toBe(1);
+    expect(project.pages[0]!.fileName).toBe("index.html");
+    expect(project.homepageId).toBe(project.pages[0]!.id);
+    expect(project.settings.inputCss).toContain('@import "tailwindcss"');
+  });
+
+  it("validates and repairs broken projects", () => {
+    const project = createProject("Broken");
+    delete (project as unknown as Record<string, unknown>)["homepageId"];
+    const { project: fixed, issues } = validateProject(project);
+    expect(fixed).not.toBeNull();
+    expect(fixed!.homepageId).toBe(fixed!.pages[0]!.id);
+    expect(issues.some((i) => i.level === "warning")).toBe(true);
+  });
+
+  it("rejects projects with no pages", () => {
+    const { project, issues } = validateProject({ schemaVersion: 1, pages: [] });
+    expect(project).toBeNull();
+    expect(issues[0]!.level).toBe("error");
+  });
+
+  it("migrates schema versions", () => {
+    const project = createProject("Old");
+    project.schemaVersion = 0;
+    const { migrated, notes } = migrateProject(project);
+    expect(migrated).toBe(true);
+    expect(notes.length).toBe(1);
+    expect(project.schemaVersion).toBe(SCHEMA_VERSION);
+  });
+
+  it("builds the theme css from tokens", () => {
+    const project = createProject("Tokens");
+    const css = buildThemeCss(project);
+    expect(css).toContain("--color-brand-500: #3b82f6");
+  });
+
+  it("builds safelist css", () => {
+    const project = createProject("Safe");
+    project.settings.safelist = ["lg:grid-cols-3", "bg-red-500"];
+    expect(buildSafelistCss(project)).toContain('"lg:grid-cols-3"');
+  });
+
+  it("creates unique page file names when duplicating", () => {
+    useStore.getState().newProject("Pages");
+    useStore.getState().addPage("About");
+    const first = useStore.getState().activePage()!;
+    useStore.getState().duplicatePage(first.id);
+    const names = useStore.getState().project!.pages.map((p) => p.fileName);
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe("document building", () => {
+  it("builds a canvas document with editor hooks and a tailwind entry", () => {
+    const project = createProject("Doc");
+    const page = project.pages[0]!;
+    page.root.children.push({
+      id: "test-node",
+      tag: "h1",
+      attrs: {},
+      classes: ["text-3xl"],
+      children: [{ id: "t", tag: "#text", attrs: { value: "Hi" }, classes: [], children: [] }],
+    });
+    const doc = buildDocument({
+      project,
+      page,
+      context: "canvas",
+      bodyHtml: '<h1 data-tw-id="test-node" class="text-3xl">Hi</h1>',
+      tailwindRuntimeScript: "//runtime",
+      editorScript: "//editor",
+    });
+    expect(doc).toContain('type="text/tailwindcss"');
+    expect(doc).toContain("//runtime");
+    expect(doc).toContain("//editor");
+    expect(doc).toContain('lang="en"');
+  });
+
+  it("builds an export document that links the compiled css and omits ids", () => {
+    const project = createProject("Export");
+    const doc = buildDocument({
+      project,
+      page: project.pages[0]!,
+      context: "export",
+      bodyHtml: '<h1 class="text-3xl">Hi</h1>',
+      cssHref: "assets/main.css",
+    });
+    expect(doc).toContain('<link rel="stylesheet" href="assets/main.css">');
+    expect(doc).not.toContain("data-tw-id");
+    expect(doc).not.toContain("//runtime");
+  });
+
+  it("entry css includes the dark custom variant", () => {
+    const project = createProject("Dark");
+    const css = tailwindEntryCss(project);
+    expect(css).toContain("@custom-variant dark");
+    expect(css).toContain('@import "tailwindcss"');
+  });
+});
+
+describe("export helpers", () => {
+  it("finds referenced assets in trees and css", () => {
+    const project = createProject("Assets");
+    project.assets = [
+      { id: "a1", name: "logo.png", kind: "image" },
+      { id: "a2", name: "font.woff2", kind: "font" },
+    ];
+    const tree = {
+      id: "r",
+      tag: "body",
+      attrs: {},
+      classes: [],
+      children: [
+        { id: "i", tag: "img", attrs: { src: "logo.png" }, classes: [], children: [] },
+      ],
+    };
+    const used = findReferencedAssets(tree, new Set(project.assets.map((a) => a.name)));
+    expect([...used]).toEqual(["logo.png"]);
+    const cssUsed = findAssetsInCss("@font-face { src: url(font.woff2); }", new Set(["font.woff2"]));
+    expect([...cssUsed]).toEqual(["font.woff2"]);
+  });
+
+  it("minifies css without changing meaning", () => {
+    const min = minifyCss("/* c */ .a {\n  color: red;\n}\n.b { color: blue }");
+    expect(min).toBe(".a{color:red}.b{color:blue}");
+  });
+});
+
+describe("store editing flows", () => {
+  it("inserts a component into the page and selects it", () => {
+    const state = useStore.getState();
+    state.newProject("Flow Test");
+    state.insertLibraryComponent("hero");
+    const page = useStore.getState().activePage()!;
+    expect(page.root.children.length).toBe(1);
+    expect(page.root.children[0]!.tag).toBe("section");
+    expect(useStore.getState().selectedIds.length).toBe(1);
+  });
+
+  it("undo and redo restores documents", () => {
+    const state = useStore.getState();
+    state.newProject("Undo Test");
+    state.insertLibraryComponent("heading-1");
+    const withHeading = useStore.getState().activePage()!.root.children.length;
+    expect(withHeading).toBe(1);
+    state.deleteSelected();
+    expect(useStore.getState().activePage()!.root.children.length).toBe(0);
+    state.undo();
+    expect(useStore.getState().activePage()!.root.children.length).toBe(1);
+    state.redo();
+    expect(useStore.getState().activePage()!.root.children.length).toBe(0);
+  });
+
+  it("creates a component definition and inserts instances", () => {
+    const state = useStore.getState();
+    state.newProject("Components");
+    state.insertLibraryComponent("card");
+    const nodeId = useStore.getState().selectedIds[0]!;
+    state.select([nodeId]);
+    const def = state.createComponentFromSelection("My Card");
+    expect(def).not.toBeNull();
+    expect(useStore.getState().project!.components.length).toBe(1);
+    state.clearSelection();
+    state.insertComponentInstance(def!.id);
+    const page = useStore.getState().activePage()!;
+    const instances = page.root.children.filter((c) => c.componentInstanceId === def!.id);
+    expect(instances.length).toBe(2);
+  });
+
+  it("detaches an instance", () => {
+    const state = useStore.getState();
+    state.newProject("Detach");
+    state.insertLibraryComponent("card");
+    const id = useStore.getState().selectedIds[0]!;
+    state.select([id]);
+    const def = state.createComponentFromSelection("Card")!;
+    state.clearSelection();
+    state.insertComponentInstance(def.id);
+    const page = useStore.getState().activePage()!;
+    const instance = page.root.children.find((c) => c.componentInstanceId)!;
+    state.detachInstance(instance.id);
+    const after = useStore.getState().activePage()!;
+    expect(after.root.children.find((c) => c.id === instance.id)?.componentInstanceId).toBeUndefined();
+  });
+
+  it("edits raw html back into the document", () => {
+    const state = useStore.getState();
+    state.newProject("Html Sync");
+    const ok = useStore.getState().applyPageHtml("<html><body><h2 class=\"text-xl\">Edited</h2></body></html>");
+    expect(ok).toBe(true);
+    const page = useStore.getState().activePage()!;
+    expect(page.root.children[0]?.tag).toBe("h2");
+    expect(page.root.children[0]?.classes).toEqual(["text-xl"]);
+  });
+});
+
+describe("import", () => {
+  it("imports html files into pages with home detection", () => {
+    const project = createProject("Imported");
+    const result = importHtmlFiles(
+      [
+        { name: "about.html", content: "<html><head><title>About</title></head><body><p>About us</p></body></html>" },
+        { name: "index.html", content: "<html><head><title>Home</title></head><body><h1>Home</h1></body></html>" },
+      ],
+      project,
+    );
+    expect(result.pages.length).toBe(2);
+    expect(project.homepageId).toBe(result.pages.find((p) => p.fileName === "index.html")!.id);
+    expect(project.pages.length).toBe(3);
+  });
+
+  it("reports unresolved local refs", () => {
+    const project = createProject("Unresolved");
+    const result = importHtmlFiles(
+      [{ name: "index.html", content: '<html><body><img src="missing.png"></body></html>' }],
+      project,
+    );
+    expect(result.unresolvedRefs.length).toBe(1);
+    expect(result.unresolvedRefs[0]).toContain("missing.png");
+  });
+
+  it("collects local refs but skips external ones", () => {
+    const root = {
+      id: "body",
+      tag: "body",
+      attrs: {},
+      classes: [],
+      children: [
+        { id: "x", tag: "img", attrs: { src: "a.png" }, classes: [], children: [] },
+        { id: "y", tag: "img", attrs: { src: "https://x.com/b.png" }, classes: [], children: [] },
+        { id: "z", tag: "a", attrs: { href: "page.html" }, classes: [], children: [] },
+      ],
+    };
+    expect(findLocalRefs(root as never)).toEqual(["a.png", "page.html"]);
+  });
+});
+
+describe("test helpers", () => {
+  it("inserts raw html and components into a project", () => {
+    const project = createProject("Helpers");
+    const node = insertHtmlIntoProject(project, "<p>Hello</p>");
+    expect(node.tag).toBe("p");
+    const card = insertComponentIntoProject(project, "card");
+    expect(card.tag).toBe("div");
+  });
+});
