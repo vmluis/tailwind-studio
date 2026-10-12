@@ -2,6 +2,22 @@
 
 All commands executed on macOS 27.0.1 (arm64), Node 22.17.1, Rust 1.99.0.
 
+## 2026-10-13 — Outline tab + outline selection (user-reported)
+
+Root cause: **CSS class collision** — `.tw-outline` was used both for the
+outline *panel* (LeftPanel) and for the canvas selection/hover *overlays*.
+The overlay rules (`position: absolute; pointer-events: none; z-index: 3`)
+therefore applied to the panel: every outline row became click-through, and
+the absolutely-positioned outline container painted over the panel's tab
+strip (which looks exactly like "the selector disappears").
+
+Fix: canvas overlays renamed to `.tw-canvas-outline*` (ADR-011 note).
+Verified in the packaged app (hit test now returns the row itself:
+`pe=auto hitEl=tw-outline-row`) and in Chromium/WebKit via
+`e2e/outline.spec.ts`, which also asserts the panel keeps
+`position: static` + `pointer-events: auto` so the collision can't silently
+return.
+
 ## 2026-10-13 — Production bug fixes (user-reported; 4 bugs)
 
 Root causes found by driving the **packaged app** with a temporary self-test

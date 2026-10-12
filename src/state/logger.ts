@@ -3,7 +3,7 @@
  * app's behavior can be inspected without a debugger.
  */
 
-import { error as logError, info as logInfo, attachConsole } from "@tauri-apps/plugin-log";
+import { error as logError, attachConsole } from "@tauri-apps/plugin-log";
 
 let attached = false;
 
@@ -24,8 +24,3 @@ export async function initLogger(): Promise<void> {
     // Logging is diagnostics only — never block startup.
   }
 }
-
-export const diag = {
-  info: (msg: string): void => void logInfo(`[diag] ${msg}`).catch(() => {}),
-  error: (msg: string): void => void logError(`[diag] ${msg}`).catch(() => {}),
-};

@@ -488,7 +488,7 @@ export function Canvas() {
         {/* hover outline */}
         {hoverRect ? (
           <div
-            className="tw-outline tw-outline-hover"
+            className="tw-canvas-outline tw-canvas-outline-hover"
             style={{ top: hoverRect.top, left: hoverRect.left, width: hoverRect.width, height: hoverRect.height }}
           />
         ) : null}
@@ -496,10 +496,10 @@ export function Canvas() {
         {Object.entries(selectedRects).map(([id, rect]) => (
           <div
             key={id}
-            className="tw-outline tw-outline-selected"
+            className="tw-canvas-outline tw-canvas-outline-selected"
             style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
           >
-            <span className="tw-outline-label">{selectedLabel(id)}</span>
+            <span className="tw-canvas-outline-label">{selectedLabel(id)}</span>
           </div>
         ))}
         {/* resize handle */}

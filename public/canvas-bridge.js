@@ -8,7 +8,6 @@
 (function () {
   if (window.__twStudioCanvas) return;
   window.__twStudioCanvas = true;
-  try { window.parent.postMessage({ type: 'diag', step: 'bridge-start' }, '*'); } catch (e) {}
 
   var state = { hoverId: null, selectedIds: [], editing: false, interact: false };
 
@@ -171,26 +170,5 @@
     }
   });
 
-  function selftest() {
-    if (!window.__TWS_SELFTEST__) return;
-    try {
-      var el2 = document.querySelector('[data-tw-id]');
-      if (el2) {
-        var id = el2.getAttribute('data-tw-id');
-        // Synthetic click through the real handler (capture phase).
-        var ev = new MouseEvent('click', { bubbles: true, cancelable: true, view: window });
-        el2.dispatchEvent(ev);
-        post({ type: 'selftest', step: 'synthetic-click', id: id });
-      } else {
-        post({ type: 'selftest', step: 'synthetic-click', id: null });
-      }
-      var probeTarget = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 3);
-      post({ type: 'selftest', step: 'probe', hit: probeTarget ? (probeTarget.closest('[data-tw-id]') ? probeTarget.closest('[data-tw-id]').getAttribute('data-tw-id') : 'none') : 'no-hit' });
-    } catch (err) {
-      post({ type: 'selftest', step: 'error', message: String(err) });
-    }
-  }
-
   post({ type: 'ready' });
-  setTimeout(selftest, 300);
 })();

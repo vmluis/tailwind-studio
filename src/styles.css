@@ -1056,24 +1056,27 @@ button {
   font-size: 12px;
 }
 
-.tw-outline {
+/* Canvas selection/hover overlays (drawn OUTSIDE the iframe). These names
+   must never collide with panel classes — a past collision made the outline
+   panel inherit pointer-events:none and absolute positioning. */
+.tw-canvas-outline {
   position: absolute;
   pointer-events: none;
   border-radius: 2px;
   z-index: 3;
 }
 
-.tw-outline-hover {
+.tw-canvas-outline-hover {
   border: 1px solid rgb(14 165 233 / 0.7);
   background: rgb(14 165 233 / 0.08);
 }
 
-.tw-outline-selected {
+.tw-canvas-outline-selected {
   border: 1.5px solid var(--color-selection);
   background: rgb(56 189 248 / 0.06);
 }
 
-.tw-outline-label {
+.tw-canvas-outline-label {
   position: absolute;
   top: -16px;
   left: -1.5px;
