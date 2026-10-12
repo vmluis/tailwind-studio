@@ -83,3 +83,35 @@ Every 20s while dirty: `.recovery/autosave.json`. Explicit Save writes
 `project.json` atomically (temp + rename) after a `.bak` copy. On open,
 existing recovery snapshots prompt the user. Save success is only reported
 after the rename succeeds.
+
+## ADR-010: Canvas scripts load as external same-origin files (CSP constraint)
+
+**Status:** Accepted (after a production bug).
+
+The canvas iframe is a `srcdoc` document. Under the packaged app's CSP
+(`script-src 'self' 'unsafe-inline'`), WKWebView does **not** execute inline
+`<script>` elements inside srcdoc documents. Symptom in packaged builds: the
+canvas rendered but selection, hover, rects and drag-and-drop were all dead
+(the bridge script never ran), while everything worked in plain browsers.
+
+Decision:
+- The Tailwind runtime (`public/tailwind-browser.js`) and the canvas bridge
+  (`src/core/canvasBridge.js` → `public/canvas-bridge.js`, copied by the
+  postinstall script) load via `<script src="/…">`. External same-origin
+  scripts are allowed by `script-src 'self'` and execute in all engines.
+- Page JavaScript in preview mode runs through a `blob:` URL (`script-src`
+  includes `blob:`), also engine-safe.
+- The same applies to the hidden compilation iframe used by the export
+  pipeline.
+- The canvas iframe keeps `sandbox="allow-scripts …"` (no `allow-same-origin`);
+  postMessage from the sandboxed (opaque-origin) iframe works in WKWebView —
+  verified in the packaged app via a self-test logging harness.
+
+## ADR-011: CodeMirror sizing by ResizeObserver (WebKit percentage heights)
+
+CodeMirror 6 inside flex chains needs a pixel-sized container: WebKit does
+not resolve `height: 100%` chains reliably (it sizes `.cm-editor` to content
+and the scroller never scrolls). The wrapper's height is measured with a
+ResizeObserver against the panel, and `.cm-theme`/`.cm-editor` fill it at
+100%. Regression test: `e2e/code-editor.spec.ts` asserts real wheel scrolling
+in Chromium and WebKit.

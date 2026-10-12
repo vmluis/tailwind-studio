@@ -16,6 +16,7 @@ import { RecoveryDialog } from "./ui/dialogs/RecoveryDialog";
 import { IssuesDialog } from "./ui/dialogs/IssuesDialog";
 import { CommandPalette } from "./ui/dialogs/CommandPalette";
 import { CodePanel } from "./ui/Inspector";
+import { PanelErrorBoundary } from "./ui/PanelErrorBoundary";
 import { open } from "@tauri-apps/plugin-dialog";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
@@ -319,19 +320,25 @@ export default function App() {
         {leftOpen ? (
           <>
             <div className="tw-panel-host tw-panel-host-left" style={{ width: leftWidth }}>
-              <LeftPanel />
+              <PanelErrorBoundary name="Left panel">
+                <LeftPanel />
+              </PanelErrorBoundary>
             </div>
             <PanelDivider which="left" />
           </>
         ) : null}
 
         <main className="tw-center">
-          <Canvas />
+          <PanelErrorBoundary name="Canvas">
+            <Canvas />
+          </PanelErrorBoundary>
           {codeOpen ? (
             <>
               <PanelDivider which="code" />
               <div className="tw-code-host" style={{ height: codeHeight }}>
-                <InspectorCodeSlot />
+                <PanelErrorBoundary name="Code editor">
+                  <InspectorCodeSlot />
+                </PanelErrorBoundary>
               </div>
             </>
           ) : null}
@@ -341,7 +348,9 @@ export default function App() {
           <>
             <PanelDivider which="right" />
             <div className="tw-panel-host tw-panel-host-right" style={{ width: rightWidth }}>
-              <Inspector />
+              <PanelErrorBoundary name="Inspector">
+                <Inspector />
+              </PanelErrorBoundary>
             </div>
           </>
         ) : null}

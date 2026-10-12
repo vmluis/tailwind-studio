@@ -10,13 +10,12 @@
  * re-render happens on structural changes only.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useStore } from "../state/store";
 import { canvasEditorScript } from "../core/canvasScript";
 import { buildDocument, collectInlineCss } from "../core/buildDoc";
 import { serializeBodyContent } from "../core/serialize";
 import { isElementNode, walkTree, type EditorNode } from "../core/types";
-import { loadTailwindRuntime } from "../core/compile";
 import { preloadAssets, inlineAssetUrls } from "../state/assets";
 import { dragBus, useLibraryDrag } from "../state/dragBus";
 import { nestingViolation } from "../core/tree";
@@ -92,7 +91,6 @@ export function Canvas() {
   const libraryDrag = useLibraryDrag();
   const previewMode = useStore((s) => s.previewMode);
 
-  const runtimeScriptRef = useRef<string>("");
   const editorScript = useMemo(() => canvasEditorScript(), []);
 
   // Preload assets for the current project.
@@ -138,15 +136,19 @@ export function Canvas() {
     if (!activePage || !state.project) return;
     const html = serializeBodyContent(activePage.root, { includeIds: true });
     const inlined = inlineAssetUrls(html, state.project, state.projectDir);
+    // Preview mode runs page JS through a blob: URL (CSP script-src blob:).
+    let jsBlobUrl: string | undefined;
+    const combinedJs = [state.project.globalJs, activePage.js].filter((s) => s.trim().length > 0).join("\n\n");
+    if (state.previewMode && combinedJs.trim().length > 0) {
+      jsBlobUrl = URL.createObjectURL(new Blob([combinedJs], { type: "text/javascript" }));
+      blobUrlsRef.current.push(jsBlobUrl);
+    }
     const doc = buildDocument({
       project: state.project,
       page: activePage,
       context: "canvas",
       bodyHtml: inlined,
-      tailwindRuntimeScript: runtimeScriptRef.current,
-      // The bridge stays loaded in preview mode (it routes internal links and
-      // lets the parent guard editing) but canvas editing is paused.
-      editorScript,
+      pageJsBlobUrl: jsBlobUrl,
       inlineCss: collectInlineCss(state.project, activePage),
       dark: state.previewDark,
       runScripts: state.previewMode,
@@ -156,36 +158,6 @@ export function Canvas() {
     if (iframe) iframe.srcdoc = doc;
     lastStructure.current = structureSignature(activePage.root);
   }, [editorScript, structureSignature]);
-
-  // Preload the Tailwind runtime script text; re-render once available.
-  useEffect(() => {
-    loadTailwindRuntime()
-      .then((text) => {
-        runtimeScriptRef.current = text;
-        lastStructure.current = "";
-        readyRef.current = false;
-        const activePage = useStore.getState().activePage();
-        if (activePage) fullRender();
-      })
-      .catch(() => {
-        runtimeScriptRef.current = "";
-      });
-  }, [fullRender]);
-
-
-  // Full re-render when the structure changes; property-only changes are
-  // patched incrementally by the bodyHtml effect below.
-  useLayoutEffect(() => {
-    if (!page || !project) {
-      lastStructure.current = "";
-      return;
-    }
-    const signature = structureSignature(page.root);
-    if (signature !== lastStructure.current || !readyRef.current) {
-      fullRender();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, project, structureSignature, fullRender]);
 
   // Preview mode changes the iframe document (scripts + interact) → re-render.
   useEffect(() => {
@@ -219,6 +191,7 @@ export function Canvas() {
 
   /** Builds patches by comparing the rendered HTML string vs the new one. */
   const lastHtml = useRef<string>("");
+  const blobUrlsRef = useRef<string[]>([]);
   useEffect(() => {
     if (!readyRef.current || !page) return;
     if (bodyHtml === lastHtml.current) return;
@@ -509,7 +482,7 @@ export function Canvas() {
           title="Page canvas"
           sandbox="allow-scripts allow-forms allow-modals allow-popups"
           onLoad={() => {
-            // srcdoc set imperatively; onLoad fires after each render.
+            // srcdoc is set imperatively; nothing to do on load.
           }}
         />
         {/* hover outline */}

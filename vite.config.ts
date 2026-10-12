@@ -18,6 +18,11 @@ export default defineConfig(() => ({
     port: 1420,
     strictPort: true,
     host: host || false,
+    // Reproduce the packaged app's CSP in dev so e2e catches policy regressions.
+    headers: {
+      "Content-Security-Policy":
+        "default-src 'self' asset: http://asset.localhost; img-src 'self' data: asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' blob:; font-src 'self' data: asset: http://asset.localhost https://fonts.gstatic.com; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 ws://localhost:1421; frame-src 'self' data: blob: about:srcdoc about:blank; object-src 'none'",
+    },
     hmr: host
       ? {
           protocol: "ws",

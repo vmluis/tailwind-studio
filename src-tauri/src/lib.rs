@@ -568,8 +568,21 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(if cfg!(debug_assertions) {
+                    log::LevelFilter::Debug
+                } else {
+                    log::LevelFilter::Info
+                })
+                .target(tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::Stderr,
+                ))
+                .build(),
+        )
         .manage(AppState)
         .setup(|app| {
+            log::info!("tailwind-studio started; plugins initialized");
             let menu = build_menu(app.handle())?;
             app.set_menu(menu)?;
             app.on_menu_event(move |app, event| {

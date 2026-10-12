@@ -88,12 +88,11 @@ describe("document building", () => {
       page,
       context: "canvas",
       bodyHtml: '<h1 data-tw-id="test-node" class="text-3xl">Hi</h1>',
-      tailwindRuntimeScript: "//runtime",
-      editorScript: "//editor",
     });
     expect(doc).toContain('type="text/tailwindcss"');
-    expect(doc).toContain("//runtime");
-    expect(doc).toContain("//editor");
+    // Runtime + bridge load as external same-origin scripts (ADR-010).
+    expect(doc).toContain('<script src="/tailwind-browser.js"></script>');
+    expect(doc).toContain('<script src="/canvas-bridge.js"></script>');
     expect(doc).toContain('lang="en"');
   });
 

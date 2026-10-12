@@ -44,20 +44,20 @@ const COMPILE_TIMEOUT_MS = 12_000;
  * @param entryCss  the Tailwind entry stylesheet (`@import "tailwindcss";`…)
  */
 export async function compileTailwindCss(bodies: string[], entryCss: string): Promise<CompileResult> {
-  const runtime = await loadTailwindRuntime();
   const warnings: string[] = [];
 
   const combinedBody = bodies
     .map((b, i) => `<!-- page ${i + 1} -->\n${b}`)
     .join("\n");
 
+  // External script (not inline): srcdoc + CSP blocks inline scripts in WebKit.
   const doc = `<!doctype html>
 <html><head>
 <meta charset="UTF-8">
 <style type="text/tailwindcss">
 ${entryCss}
 </style>
-<script>${runtime}</script>
+<script src="/tailwind-browser.js"></script>
 </head>
 <body>
 ${combinedBody}

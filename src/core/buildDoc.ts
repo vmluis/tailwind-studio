@@ -17,10 +17,8 @@ export interface BuildDocOptions {
   context: DocContext;
   /** Serialized body HTML (with or without data-tw-id attributes). */
   bodyHtml: string;
-  /** Inlined script text of the Tailwind browser runtime (canvas/preview). */
-  tailwindRuntimeScript?: string;
-  /** Inlined editor bridge script (canvas only). */
-  editorScript?: string;
+  /** Blob URL with the combined global+page JavaScript (preview mode). */
+  pageJsBlobUrl?: string;
   /** Compiled stylesheet href for export (e.g. "assets/main.css"). */
   cssHref?: string;
   /** Extra CSS inlined for canvas/preview (global + page CSS). */
@@ -82,22 +80,28 @@ export function buildDocument(opts: BuildDocOptions): string {
 
   const baseTag = opts.baseHref ? `<base href="${escapeHtmlAttr(opts.baseHref)}">` : "";
 
-  // Scripts: tailwind runtime first, then editor bridge; page JS only in
-  // contexts where the user opted in.
+  // Scripts. IMPORTANT: the Tailwind runtime and the canvas bridge load as
+  // EXTERNAL same-origin scripts (ADR-010): inline scripts are not executed
+  // in srcdoc iframes under the app CSP in WebKit, which silently broke the
+  // canvas in packaged builds.
   const scripts: string[] = [];
-  if (context === "canvas") {
-    if (opts.tailwindRuntimeScript) scripts.push(`<script>${opts.tailwindRuntimeScript}</script>`);
-    if (opts.editorScript) scripts.push(`<script>${opts.editorScript}</script>`);
-  } else {
-    if (opts.tailwindRuntimeScript) scripts.push(`<script>${opts.tailwindRuntimeScript}</script>`);
+  if (context !== "export") {
+    scripts.push('<script src="/tailwind-browser.js"></script>');
+    if (context === "canvas") {
+      scripts.push('<script src="/canvas-bridge.js"></script>');
+    }
   }
 
   const runScripts = context === "export" ? true : opts.runScripts === true;
-  if (runScripts && project.globalJs.trim().length > 0) {
-    scripts.push(`<script>\n${project.globalJs}\n</script>`);
-  }
-  if (runScripts && page.js.trim().length > 0) {
-    scripts.push(`<script>\n${page.js}\n</script>`);
+  if (runScripts) {
+    // Page JavaScript runs via blob: URLs (allowed by script-src blob:).
+    const jsUrl = opts.pageJsBlobUrl;
+    if (jsUrl) scripts.push(`<script src="${escapeHtmlAttr(jsUrl)}" defer></script>`);
+    else if (project.globalJs.trim().length > 0 || page.js.trim().length > 0) {
+      // Fallback (no blob support): inline.
+      if (project.globalJs.trim().length > 0) scripts.push(`<script>\n${project.globalJs}\n</script>`);
+      if (page.js.trim().length > 0) scripts.push(`<script>\n${page.js}\n</script>`);
+    }
   }
 
   const doc = [

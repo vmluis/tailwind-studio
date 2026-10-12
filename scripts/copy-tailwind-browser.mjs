@@ -14,6 +14,12 @@ try {
   await mkdir("public", { recursive: true });
   await copyFile(src, dest);
   console.log("[tailwind-studio] Copied Tailwind browser runtime -> public/tailwind-browser.js");
+
+  const bridgeSrc = "src/core/canvasBridge.js";
+  if (existsSync(bridgeSrc)) {
+    await copyFile(bridgeSrc, "public/canvas-bridge.js");
+    console.log("[tailwind-studio] Copied canvas bridge -> public/canvas-bridge.js");
+  }
 } catch (err) {
   console.warn("[tailwind-studio] Could not copy Tailwind runtime:", err);
   process.exit(0);

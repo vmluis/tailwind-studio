@@ -2,6 +2,41 @@
 
 All commands executed on macOS 27.0.1 (arm64), Node 22.17.1, Rust 1.99.0.
 
+## 2026-10-13 — Production bug fixes (user-reported; 4 bugs)
+
+Root causes found by driving the **packaged app** with a temporary self-test
+logging harness (Tauri plugin-log → stderr; app built with `TWS_SELFTEST=1`):
+
+1+2. **Canvas selection + drag-and-drop dead in packaged builds.** Inline
+  `<script>` elements inside srcdoc iframes are not executed under the app
+  CSP in WKWebView, so the canvas bridge never loaded. Verified in-app:
+  before the fix the iframe loaded but no bridge messages arrived; after
+  loading the runtime + bridge as external same-origin scripts, the app log
+  showed `bridge <- ready`, `bridge <- dndTarget`, `bridge <- rects` with the
+  production sandbox (`allow-scripts`, no `allow-same-origin`). See ADR-010.
+3. **Left-panel tabs "disappearing" on Outline click.** Not reproducible after
+  the rebuild (in-app check: outline renders 11 rows and all 6 tabs remain);
+  it was a symptom of the broken build state. Added panel error boundaries so
+  no future panel crash can blank the shell.
+4. **Code editor not scrollable (arrow keys only).** The panel height chain
+  was broken (host not flex + absolute wrapper + WebKit percentage-height
+  quirk → `.cm-editor` sized to content and clipped with no internal
+  scroll). Fixed with a flex chain + ResizeObserver pixel height +
+  `.cm-theme`/`.cm-editor { height: 100% }` (ADR-011). Verified in-app
+  (`cm-editor=216`, `scrollH 327 > client 216`) and in Chromium/WebKit with
+  trusted wheel events (`scrollTop 0 → 200`) via `e2e/code-editor.spec.ts`.
+
+Also fixed during the audit: missing favicon (404 in app shell), template
+leftover assets, CSP blocking Google Fonts, user-component click-insert
+no-op, bundle warnings.
+
+### Post-fix suite (all executed)
+- `pnpm typecheck` — clean.
+- `pnpm test` — 92/92.
+- `npx playwright test` — 9/9 (Chromium **and** WebKit projects).
+- `cargo test` — 8/8.
+- `pnpm tauri build` — green; app launches.
+
 ## 2026-10-12 — Milestone 7/8 additions (full suite re-run)
 
 ### `cargo test` (Rust security unit tests)

@@ -7,6 +7,7 @@
     "core:default",
     "core:window:allow-start-dragging",
     "core:event:default",
+    "log:default",
     "opener:default",
     "fs:default",
     "dialog:allow-open",
