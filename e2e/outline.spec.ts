@@ -122,3 +122,33 @@ test("outline reorder arrows move elements within the parent", async ({ page }) 
   // The h1's down arrow is enabled (it is not the last element sibling).
   await expect(h1Row.getByRole("button", { name: "Move down" })).toBeEnabled();
 });
+
+test("outline twisty expands and collapses subtrees", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("Twisty");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+  await page.getByRole("tab", { name: "Outline" }).click();
+  await page.waitForTimeout(500);
+
+  const rows = page.locator(".tw-outline-row");
+  const total = await rows.count();
+  expect(total).toBeGreaterThan(3);
+
+  // Collapse the section row via its twisty (the twisty must not start a drag).
+  const sectionRow = page.locator('.tw-outline-row:has(.tw-outline-tag:text-is("section"))').first();
+  const twisty = sectionRow.locator(".tw-outline-twisty");
+  await expect(twisty).toHaveAttribute("aria-label", "Collapse");
+  await twisty.click();
+  await page.waitForTimeout(400);
+  await expect(rows).toHaveCount(2);
+  await expect(twisty).toHaveAttribute("aria-label", "Expand");
+
+  // Expand again.
+  await twisty.click();
+  await page.waitForTimeout(400);
+  await expect(rows).toHaveCount(total);
+});

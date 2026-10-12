@@ -453,8 +453,9 @@ function OutlineTree({
           // Drag from the row background (not from the twisty or actions).
           const target = e.target as HTMLElement;
           // Never start a drag from the row's controls — pointer capture would
-          // retarget the click and the button's action would never fire.
-          if (target.closest("button")) return;
+          // retarget the click and the control's action would never fire.
+          // The twisty is a role=button span, so match both.
+          if (target.closest("button") || target.closest('[role="button"]')) return;
           startOutlineDrag(e, node.id);
         }}
         onClick={(e) => {
