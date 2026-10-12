@@ -2030,9 +2030,7 @@ button {
 /* ---------------------------------------------------------------------------
    Outline drag & drop
    --------------------------------------------------------------------------- */
-.tw-outline {
-  position: relative;
-}
+
 
 .tw-outline-drop {
   position: fixed;
@@ -2072,12 +2070,23 @@ button {
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
 }
 
-/* Outline reorder arrows — always visible for discoverability. */
+/* Outline reorder arrows — shown on hover or on the selected row. */
 .tw-outline-order {
-  margin-left: auto;
-  display: inline-flex;
+  display: none;
   gap: 1px;
   flex: none;
+}
+
+.tw-outline-row:hover .tw-outline-order,
+.tw-outline-node[data-selected="true"] .tw-outline-order,
+.tw-outline-order:focus-within {
+  display: inline-flex;
+}
+
+/* Keep the row layout stable: the arrows take the trailing space when shown. */
+.tw-outline-row:hover .tw-outline-order,
+.tw-outline-node[data-selected="true"] .tw-outline-order {
+  margin-left: auto;
 }
 
 .tw-outline-order .tw-icon-button {
@@ -2087,8 +2096,4 @@ button {
 
 .tw-outline-order .tw-icon-button:disabled {
   opacity: 0.25;
-}
-
-.tw-outline-row:hover .tw-outline-order {
-  display: inline-flex;
 }

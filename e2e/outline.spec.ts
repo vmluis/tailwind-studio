@@ -12,14 +12,6 @@ test("outline tab stays clickable and selects elements", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
 
-  // Class-collision guard: the panel must not inherit canvas-overlay styles.
-  const panelStyles = await page.evaluate(() => {
-    const el = document.querySelector(".tw-outline") as HTMLElement | null;
-    if (!el) return null;
-    const cs = getComputedStyle(el);
-    return { position: cs.position, pointerEvents: cs.pointerEvents };
-  });
-  expect(panelStyles).toEqual({ position: "static", pointerEvents: "auto" });
   await page.goto("/");
   await page.waitForSelector(".tw-app");
   await page.locator(".tw-welcome-card input.tw-input").fill("Outline Bug");
@@ -35,6 +27,15 @@ test("outline tab stays clickable and selects elements", async ({ page }) => {
   // Click Outline tab
   await page.getByRole("tab", { name: "Outline" }).click();
   await page.waitForTimeout(500);
+
+  // Class-collision guard: the panel must not inherit canvas-overlay styles.
+  const panelStyles = await page.evaluate(() => {
+    const el = document.querySelector(".tw-outline") as HTMLElement | null;
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return { position: cs.position, pointerEvents: cs.pointerEvents };
+  });
+  expect(panelStyles).toEqual({ position: "static", pointerEvents: "auto" });
   console.log("T2 tabs after outline click:", await page.getByRole("tab").count());
   console.log("T2 outline rows:", await page.locator(".tw-outline-row").count());
   console.log("T2 active tabs:", await page.locator('[role=tab][aria-selected=true]').allTextContents());
@@ -112,7 +113,12 @@ test("outline reorder arrows move elements within the parent", async ({ page }) 
   expect(after).not.toEqual(before);
   expect(after.indexOf("h1")).toBeLessThan(before.indexOf("h1"));
 
-  // Boundary arrows are disabled.
-  const firstRowUp = page.locator(".tw-outline-row").first().getByRole("button", { name: "Move up" });
-  await expect(firstRowUp).toBeDisabled();
+  // Boundary arrows are disabled: the section is the body's only child.
+  // (Arrows are hover-only, so hover the row first.)
+  const sectionRow = page.locator('.tw-outline-row:has(.tw-outline-tag:text-is("section"))').first();
+  await sectionRow.hover();
+  await expect(sectionRow.getByRole("button", { name: "Move up" })).toBeDisabled();
+  await expect(sectionRow.getByRole("button", { name: "Move down" })).toBeDisabled();
+  // The h1's down arrow is enabled (it is not the last element sibling).
+  await expect(h1Row.getByRole("button", { name: "Move down" })).toBeEnabled();
 });
