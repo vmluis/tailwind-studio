@@ -2037,3 +2037,48 @@ button {
   color: var(--color-chrome-500);
   margin: 0 0 10px;
 }
+
+/* ---------------------------------------------------------------------------
+   Outline drag & drop
+   --------------------------------------------------------------------------- */
+.tw-outline {
+  position: relative;
+}
+
+.tw-outline-drop {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  background: var(--color-accent);
+  height: 2px;
+  border-radius: 1px;
+}
+
+.tw-outline-drop.is-inside {
+  height: auto;
+  background: rgb(14 165 233 / 0.14);
+  border: 1.5px solid var(--color-accent);
+  border-radius: 4px;
+}
+
+.tw-outline-drop.is-invalid {
+  background: #ef4444;
+}
+
+.tw-outline-drop.is-invalid.is-inside {
+  background: rgb(239 68 68 / 0.12);
+  border-color: #ef4444;
+}
+
+.tw-outline-drag-label {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  background: var(--color-accent);
+  color: white;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
+}

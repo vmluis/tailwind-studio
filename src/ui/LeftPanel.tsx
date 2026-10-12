@@ -2,13 +2,15 @@
  * Left panel — component library (drag to canvas) and document outline.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../state/store";
 import { groupedLibrary, searchLibrary } from "../core/components";
-import { dragBus } from "../state/dragBus";
 import { IconButton, EmptyState } from "./controls";
 import { Icons } from "./icons";
 import { FilesPanel, LibraryFavorites } from "./FilesPanel";
+import { dragBus, useLibraryDrag } from "../state/dragBus";
+import { nestingViolation } from "../core/tree";
+import { containsNode, walkTree, type EditorNode } from "../core/types";
 
 export function LeftPanel() {
   const leftTab = useStore((s) => s.leftTab);
@@ -116,6 +118,14 @@ function startLibraryDrag(e: React.PointerEvent, id: string, kind: "builtin" | "
   if (e.button !== 0) return;
   const start = { x: e.clientX, y: e.clientY };
   let started = false;
+  // Capture the pointer so move/up keep arriving here even when the cursor is
+  // over the canvas iframe — otherwise the iframe swallows the pointerup and
+  // drops never complete (drag appears stuck).
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  } catch {
+    // Capture is best-effort (engines without Pointer Events).
+  }
   const onMove = (ev: PointerEvent): void => {
     if (!started && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) {
       started = true;
@@ -124,6 +134,11 @@ function startLibraryDrag(e: React.PointerEvent, id: string, kind: "builtin" | "
     }
   };
   const onUp = (): void => {
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // already released
+    }
     if (started) {
       cleanup();
       return;
@@ -161,6 +176,7 @@ function Outline() {
   const page = useStore((s) => s.activePage());
   const selectedIds = useStore((s) => s.selectedIds);
   const query = useStore((s) => s.outlineQuery);
+  const outlineDrag = useLibraryDrag();
 
   if (!page) return <EmptyState title="No page" />;
 
@@ -181,8 +197,221 @@ function Outline() {
         />
       </div>
       <OutlineTree node={page.root} depth={0} selectedIds={selectedIds} matches={matches} parentId={null} />
+      <OutlineDragLayer active={outlineDrag?.kind === "outline"} sourceId={outlineDrag?.componentId ?? null} />
     </div>
   );
+}
+
+/** Pointer-captured drag layer for outline reordering / re-parenting. */
+function OutlineDragLayer({ active, sourceId }: { active: boolean; sourceId: string | null }) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [target, setTarget] = useState<{
+    nodeId: string;
+    position: "before" | "after" | "inside";
+    rect: DOMRect;
+    valid: boolean;
+  } | null>(null);
+  const page = useStore((s) => s.activePage());
+
+  useEffect(() => {
+    if (!active || !sourceId) {
+      setPos(null);
+      setTarget(null);
+      return;
+    }
+    const onMove = (e: PointerEvent): void => {
+      setPos({ x: e.clientX, y: e.clientY });
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const row = el?.closest(".tw-outline-row") as HTMLElement | null;
+      if (!row) {
+        setTarget(null);
+        return;
+      }
+      const nodeId = row.dataset["nodeId"];
+      if (!nodeId || nodeId === sourceId) {
+        setTarget(null);
+        return;
+      }
+      const rect = row.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      // Drop zones: containers keep a middle "inside" band; leaf rows split
+      // top/bottom halves (a 20px row can't offer usable thirds).
+      let position: "before" | "after" | "inside";
+      if (rect.height < 40 && !isContainerTag(row.dataset["tag"] ?? "")) {
+        position = y < rect.height / 2 ? "before" : "after";
+      } else {
+        const edge = Math.min(10, rect.height * 0.3);
+        if (y < edge) position = "before";
+        else if (y > rect.height - edge) position = "after";
+        else position = "inside";
+      }
+      // Validate against the current tree (content model + cycles).
+      const state = useStore.getState();
+      const current = state.activePage();
+      let valid = false;
+      if (current) {
+        const source = findNodeById(current.root, sourceId);
+        const dest = findNodeById(current.root, nodeId);
+        if (source && dest) {
+          if (position === "inside") {
+            valid = canNest(dest, source);
+          } else {
+            const parent = dest ? findParentOfNode(current.root, dest) : null;
+            valid = !!parent && parent.id !== source.id && !containsNode(source, parent) && canNest(parent, source);
+          }
+        }
+      }
+      setTarget({ nodeId, position, rect, valid });
+    };
+    const onUp = (): void => {
+      const state = useStore.getState();
+      if (target && target.valid) {
+        const current = state.activePage();
+        if (current) {
+          const dest = findNodeById(current.root, target.nodeId);
+          if (dest) {
+            if (target.position === "inside") {
+              state.moveNodeTo(sourceId, dest.id, { kind: "append" });
+            } else {
+              const parent = findParentOfNode(current.root, dest);
+              if (parent) {
+                state.moveNodeTo(sourceId, parent.id, {
+                  kind: target.position,
+                  refId: dest.id,
+                });
+              }
+            }
+          }
+        }
+      }
+      setPos(null);
+      setTarget(null);
+      dragBus.stop();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        setPos(null);
+        setTarget(null);
+        dragBus.stop();
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, sourceId, target]);
+
+  if (!active || !pos) return null;
+
+  const indicator = target
+    ? target.position === "inside"
+      ? { top: target.rect.top, left: target.rect.left, width: target.rect.width, height: target.rect.height }
+      : {
+          top: target.position === "before" ? target.rect.top : target.rect.bottom,
+          left: target.rect.left,
+          width: target.rect.width,
+          height: 0,
+        }
+    : null;
+
+  return (
+    <>
+      {indicator ? (
+        <div
+          className={`tw-outline-drop${target && !target.valid ? " is-invalid" : ""}${
+            target?.position === "inside" ? " is-inside" : ""
+          }`}
+          style={{
+            top: indicator.top,
+            left: indicator.left,
+            width: indicator.width,
+            height: indicator.height,
+          }}
+        />
+      ) : null}
+      <div className="tw-outline-drag-label" style={{ left: pos.x + 12, top: pos.y + 12 }}>
+        {sourceId && page ? labelFor(page.root, sourceId) : "element"}
+      </div>
+    </>
+  );
+}
+
+const OUTLINE_CONTAINER_TAGS = new Set([
+  "div", "section", "main", "header", "footer", "article", "aside", "nav",
+  "ul", "ol", "form", "figure", "td", "th", "li", "details", "summary",
+  "template", "body", "dl", "table", "thead", "tbody", "tfoot", "tr", "fieldset",
+]);
+
+function isContainerTag(tag: string): boolean {
+  return OUTLINE_CONTAINER_TAGS.has(tag);
+}
+
+function labelFor(root: EditorNode, id: string): string {
+  const node = findNodeById(root, id);
+  return node?.label || node?.tag || "element";
+}
+
+function findNodeById(root: EditorNode, id: string): EditorNode | null {
+  let found: EditorNode | null = null;
+  walkTree(root, (n) => {
+    if (n.id === id) found = n;
+  });
+  return found;
+}
+
+function findParentOfNode(root: EditorNode, node: EditorNode): EditorNode | null {
+  let parent: EditorNode | null = null;
+  walkTree(root, (n) => {
+    for (const c of n.children) {
+      if (c.id === node.id) parent = n;
+    }
+  });
+  return parent;
+}
+
+/** Content-model-aware nesting check (mirrors tree.canDropInto). */
+function canNest(parent: EditorNode, child: EditorNode): boolean {
+  if (containsNode(child, parent)) return false;
+  const tops = child.tag === "body" ? child.children : [child];
+  return tops.every((t) => nestingViolation(parent.tag, t.tag) === null);
+}
+
+/** Starts a pointer-captured outline drag from a row. */
+function startOutlineDrag(e: React.PointerEvent, id: string): void {
+  if (e.button !== 0) return;
+  const start = { x: e.clientX, y: e.clientY };
+  let started = false;
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  } catch {
+    // best effort
+  }
+  const onMove = (ev: PointerEvent): void => {
+    if (!started && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) {
+      started = true;
+      dragBus.start(id, "outline");
+      cleanup();
+    }
+  };
+  const onUp = (): void => {
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // already released
+    }
+    cleanup();
+  };
+  const cleanup = (): void => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
 }
 
 function OutlineTree({
@@ -213,28 +442,13 @@ function OutlineTree({
       <div
         className="tw-outline-row"
         style={{ paddingLeft: 8 + depth * 12 }}
-        draggable
-        onDragStart={(e) => {
-          e.dataTransfer.setData("text/plain", node.id);
-          e.dataTransfer.effectAllowed = "move";
-        }}
-        onDragOver={(e) => {
-          if (node.tag !== "body") {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-          }
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const sourceId = e.dataTransfer.getData("text/plain");
-          if (!sourceId || sourceId === node.id) return;
-          const isContainer = CONTAINER_TAGS.has(node.tag);
-          if (isContainer) {
-            useStore.getState().moveNodeTo(sourceId, node.id, { kind: "append" });
-          } else if (parentId) {
-            useStore.getState().moveNodeTo(sourceId, parentId, { kind: "after", refId: node.id });
-          }
+        data-node-id={node.id}
+        data-tag={node.tag}
+        onPointerDown={(e) => {
+          // Drag from the row background (not from the twisty or actions).
+          const target = e.target as HTMLElement;
+          if (target.closest(".tw-outline-twisty") || target.closest(".tw-outline-actions")) return;
+          startOutlineDrag(e, node.id);
         }}
         onClick={(e) => {
           useStore.getState().select([node.id], e.shiftKey || e.metaKey ? "toggle" : "replace");
@@ -322,12 +536,6 @@ function OutlineTree({
     </div>
   );
 }
-
-const CONTAINER_TAGS = new Set([
-  "div", "section", "main", "header", "footer", "article", "aside", "nav",
-  "ul", "ol", "form", "figure", "td", "th", "li", "details", "summary",
-  "template", "body", "dl", "table", "thead", "tbody", "tfoot", "tr", "fieldset",
-]);
 
 function subtreeMatches(node: import("../core/types").EditorNode, matches: (name: string) => boolean): boolean {
   if (matches(node.label || node.tag)) return true;

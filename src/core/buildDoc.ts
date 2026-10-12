@@ -125,8 +125,11 @@ export function buildDocument(opts: BuildDocOptions): string {
 }
 
 function bodyClassAttr(opts: BuildDocOptions): string {
-  if (opts.context === "canvas") return " data-canvas=\"true\"";
-  return "";
+  // The body carries the root node id in editing contexts so drops on
+  // empty/blank canvas areas resolve to a valid insertion target. Exports
+  // must never contain editor identifiers.
+  if (opts.context === "export") return "";
+  return ` data-tw-id="${opts.page.root.id}"${opts.context === "canvas" ? " data-canvas=\"true\"" : ""}`;
 }
 
 /** Compiles plain CSS blocks for a project/page in cascade order. */

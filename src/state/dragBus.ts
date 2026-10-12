@@ -7,15 +7,15 @@ import { useSyncExternalStore } from "react";
 
 export interface LibraryDrag {
   componentId: string;
-  /** "builtin" = library component; "user" = project component definition. */
-  kind: "builtin" | "user";
+  /** "builtin" = library component; "user" = project component; "outline" = outline row. */
+  kind: "builtin" | "user" | "outline";
 }
 
 let current: LibraryDrag | null = null;
 const listeners = new Set<() => void>();
 
 export const dragBus = {
-  start(componentId: string, kind: "builtin" | "user" = "builtin"): void {
+  start(componentId: string, kind: "builtin" | "user" | "outline" = "builtin"): void {
     current = { componentId, kind };
     listeners.forEach((l) => l());
   },

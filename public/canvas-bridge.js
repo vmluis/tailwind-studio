@@ -157,7 +157,10 @@
     } else if (data.type === 'dndProbe') {
       var target = document.elementFromPoint(data.x, data.y);
       var el4 = closest(target);
-      if (!el4) { post({ type: 'dndTarget', target: null }); return; }
+      if (!el4 || !el4.getAttribute('data-tw-id')) {
+        // Empty/blank area: fall back to the page body so drops always land.
+        el4 = document.body;
+      }
       var r = el4.getBoundingClientRect();
       var localY = data.y - r.top;
       var position = 'inside';

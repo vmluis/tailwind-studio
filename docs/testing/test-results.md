@@ -2,6 +2,24 @@
 
 All commands executed on macOS 27.0.1 (arm64), Node 22.17.1, Rust 1.99.0.
 
+## 2026-10-13 — Drag & drop (user-reported): outline + library→canvas
+
+1. **Library → canvas drag dropped nothing** (indicator showed, ghost stuck).
+   Root cause: once the pointer crossed into the canvas *iframe*, the iframe
+   swallowed the `pointerup`, so the parent never completed the drop. Fixed
+   with `setPointerCapture` on drag start (library cards + outline rows), and
+   the page `<body>` now carries the root node id (plus a bridge fallback) so
+   drops on an empty/blank canvas resolve to a valid target instead of null.
+2. **Outline drag & drop implemented**: reorder before/after siblings and
+   re-parent into containers, with a live drop indicator (line vs. inside
+   highlight; red when the content model rejects the drop), container-aware
+   zones for thin rows, Escape to cancel. Outline drags no longer activate
+   the canvas drag ghost.
+
+Regressions: `e2e/dnd-library.spec.ts` (insert on empty page, ghost +
+indicator) and `e2e/outline-dnd.spec.ts` (reorder + re-parent) in Chromium +
+WebKit.
+
 ## 2026-10-13 — Preview mode broken (user-reported; 3 symptoms)
 
 Symptoms: preview button not working, selection still active in preview, no

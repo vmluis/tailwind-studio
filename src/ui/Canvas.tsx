@@ -30,7 +30,7 @@ interface Rect {
 
 interface DragState {
   componentId: string;
-  kind: "builtin" | "user";
+  kind: "builtin" | "user" | "outline";
   clientX: number;
   clientY: number;
   valid: boolean;
@@ -336,9 +336,10 @@ export function Canvas() {
     }
   };
 
-  // Start/stop a canvas drag when the library or outline begins one.
+  // Start/stop a canvas drag when the library begins one. Outline drags are
+  // handled inside the panel and must not activate the canvas drag ghost.
   useEffect(() => {
-    if (!libraryDrag) {
+    if (!libraryDrag || libraryDrag.kind === "outline") {
       setDrag(null);
       setDropTarget(null);
       return;
