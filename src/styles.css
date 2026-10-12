@@ -2071,3 +2071,24 @@ button {
   font-weight: 600;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
 }
+
+/* Outline reorder arrows — always visible for discoverability. */
+.tw-outline-order {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 1px;
+  flex: none;
+}
+
+.tw-outline-order .tw-icon-button {
+  width: 20px;
+  height: 20px;
+}
+
+.tw-outline-order .tw-icon-button:disabled {
+  opacity: 0.25;
+}
+
+.tw-outline-row:hover .tw-outline-order {
+  display: inline-flex;
+}

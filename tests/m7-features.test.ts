@@ -125,3 +125,68 @@ describe("asset rename", () => {
     expect(name.startsWith(".")).toBe(false);
   });
 });
+
+describe("outline reorder arrows", () => {
+  it("moves a node up and down within its parent", () => {
+    useStore.getState().newProject("Reorder");
+    const project = useStore.getState().project!;
+    const root = project.pages[0]!.root;
+    const a = { id: "a", tag: "p", attrs: {}, classes: [], children: [] };
+    const b = { id: "b", tag: "div", attrs: {}, classes: [], children: [] };
+    const c = { id: "c", tag: "h1", attrs: {}, classes: [], children: [] };
+    root.children = [a, b, c];
+    useStore.setState({ project: { ...project, pages: [{ ...project.pages[0]!, root }] } });
+
+    const tags = (): (string | undefined)[] =>
+      useStore.getState().project!.pages[0]!.root.children.map((ch) => ch.tag);
+
+    // Move "div" (middle) up → before p.
+    useStore.getState().moveSibling("b", "up");
+    expect(tags()).toEqual(["div", "p", "h1"]);
+    // Move it back down.
+    useStore.getState().moveSibling("b", "down");
+    expect(tags()).toEqual(["p", "div", "h1"]);
+    // Move "h1" (last) up.
+    useStore.getState().moveSibling("c", "up");
+    expect(tags()).toEqual(["p", "h1", "div"]);
+    // Moving the first up / last down is a no-op.
+    const s = useStore.getState();
+    s.moveSibling("p", "up");
+    expect(tags()).toEqual(["p", "h1", "div"]);
+    useStore.getState().moveSibling("div", "down");
+    expect(tags()).toEqual(["p", "h1", "div"]);
+  });
+
+  it("moves past whitespace text nodes like the visual order", () => {
+    useStore.getState().newProject("Reorder Text");
+    const project = useStore.getState().project!;
+    const root = project.pages[0]!.root;
+    const t1 = { id: "t1", tag: "#text", attrs: { value: " " }, classes: [], children: [] };
+    const a = { id: "a", tag: "span", attrs: {}, classes: [], children: [] };
+    const t2 = { id: "t2", tag: "#text", attrs: { value: " " }, classes: [], children: [] };
+    const b = { id: "b", tag: "h1", attrs: {}, classes: [], children: [] };
+    root.children = [t1, a, t2, b];
+    useStore.setState({ project: { ...project, pages: [{ ...project.pages[0]!, root }] } });
+    // Element order is what matters (whitespace positions may shift).
+    const elementTags = (): string[] =>
+      useStore.getState().project!.pages[0]!.root.children.filter((c) => c.tag !== "#text").map((c) => c.tag);
+    useStore.getState().moveSibling("b", "up");
+    expect(elementTags()).toEqual(["h1", "span"]);
+    useStore.getState().moveSibling("b", "down");
+    expect(elementTags()).toEqual(["span", "h1"]);
+  });
+
+  it("moves are undoable", () => {
+    useStore.getState().newProject("Reorder Undo");
+    useStore.getState().insertHtml("<p>one</p>");
+    useStore.getState().clearSelection();
+    useStore.getState().insertHtml("<h2>two</h2>");
+    const ids = useStore.getState().project!.pages[0]!.root.children.map((c) => c.id);
+    useStore.getState().moveSibling(ids[1]!, "up");
+    let tags = useStore.getState().project!.pages[0]!.root.children.map((c) => c.tag);
+    expect(tags).toEqual(["h2", "p"]);
+    useStore.getState().undo();
+    tags = useStore.getState().project!.pages[0]!.root.children.map((c) => c.tag);
+    expect(tags).toEqual(["p", "h2"]);
+  });
+});

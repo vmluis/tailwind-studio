@@ -201,6 +201,8 @@ export interface AppState extends UiState {
   moveSelected: (parentId: string, position: DropPosition) => void;
   moveNodeTo: (nodeId: string, targetParentId: string, position: DropPosition) => void;
   reorderSelected: (refId: string, place: "before" | "after") => void;
+  /** Moves a node one position up/down within its parent (outline arrows). */
+  moveSibling: (id: string, direction: "up" | "down") => void;
   copySelection: () => void;
   paste: (parentId?: string) => void;
 
@@ -732,6 +734,24 @@ export const useStore = create<AppState>((set, get) => {
         return;
       }
       mutatePage("Move", (root) => moveNode(root, nodeId, targetParentId, position));
+    },
+    moveSibling: (id, direction) => {
+      const page = get().activePage();
+      if (!page) return;
+      const parent = findParent(page.root, id);
+      if (!parent) return;
+      // The IR preserves whitespace text nodes; reorder among ELEMENT siblings
+      // so the arrows always change the visible order.
+      const elements = parent.children.filter(isElementNode);
+      const idx = elements.findIndex((c) => c.id === id);
+      if (idx === -1) return;
+      const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= elements.length) return; // at the edge
+      const ref = elements[targetIdx]!;
+      mutatePage(
+        direction === "up" ? "Move up" : "Move down",
+        (root) => reorderSibling(root, id, ref.id, direction === "up" ? "before" : "after"),
+      );
     },
     reorderSelected: (refId, place) => {
       const { selectedIds } = get();

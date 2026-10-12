@@ -10,7 +10,7 @@ import { Icons } from "./icons";
 import { FilesPanel, LibraryFavorites } from "./FilesPanel";
 import { dragBus, useLibraryDrag } from "../state/dragBus";
 import { nestingViolation } from "../core/tree";
-import { containsNode, walkTree, type EditorNode } from "../core/types";
+import { containsNode, isElementNode, walkTree, type EditorNode } from "../core/types";
 
 export function LeftPanel() {
   const leftTab = useStore((s) => s.leftTab);
@@ -420,12 +420,17 @@ function OutlineTree({
   selectedIds,
   matches,
   parentId,
+  siblingIndex = 0,
+  siblingCount = 1,
 }: {
   node: import("../core/types").EditorNode;
   depth: number;
   selectedIds: string[];
   matches: (name: string) => boolean;
   parentId: string | null;
+  /** Position among siblings, for the reorder arrows. */
+  siblingIndex?: number;
+  siblingCount?: number;
 }) {
   if (node.tag === "#text" || node.tag === "#comment" || node.tag === "#raw") return null;
   const label = node.label || node.tag;
@@ -447,7 +452,9 @@ function OutlineTree({
         onPointerDown={(e) => {
           // Drag from the row background (not from the twisty or actions).
           const target = e.target as HTMLElement;
-          if (target.closest(".tw-outline-twisty") || target.closest(".tw-outline-actions")) return;
+          // Never start a drag from the row's controls — pointer capture would
+          // retarget the click and the button's action would never fire.
+          if (target.closest("button")) return;
           startOutlineDrag(e, node.id);
         }}
         onClick={(e) => {
@@ -505,6 +512,24 @@ function OutlineTree({
           </span>
         ) : null}
         {parentId === null ? null : (
+          <span className="tw-outline-order">
+            <IconButton
+              title="Move up"
+              disabled={siblingIndex <= 0}
+              onClick={() => useStore.getState().moveSibling(node.id, "up")}
+            >
+              <Icons.ArrowUp />
+            </IconButton>
+            <IconButton
+              title="Move down"
+              disabled={siblingIndex >= siblingCount - 1}
+              onClick={() => useStore.getState().moveSibling(node.id, "down")}
+            >
+              <Icons.ArrowDown />
+            </IconButton>
+          </span>
+        )}
+        {parentId === null ? null : (
           <span className="tw-outline-actions">
             <IconButton title="Duplicate" onClick={() => {
               useStore.getState().select([node.id]);
@@ -522,7 +547,7 @@ function OutlineTree({
         )}
       </div>
       {open
-        ? node.children.map((child) => (
+        ? node.children.filter(isElementNode).map((child, index, all) => (
             <OutlineTree
               key={child.id}
               node={child}
@@ -530,6 +555,8 @@ function OutlineTree({
               selectedIds={selectedIds}
               matches={matches}
               parentId={node.id}
+              siblingIndex={index}
+              siblingCount={all.length}
             />
           ))
         : null}

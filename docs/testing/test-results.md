@@ -2,6 +2,22 @@
 
 All commands executed on macOS 27.0.1 (arm64), Node 22.17.1, Rust 1.99.0.
 
+## 2026-10-13 — Outline reorder arrows (user-requested)
+
+Each outline row now has always-visible **Move up / Move down** buttons
+(disabled at the parent's boundaries) backed by a new `moveSibling` store
+action. Root cause of the first broken attempt: the IR preserves whitespace
+text nodes between elements, so sibling indices included them — the arrows
+shuffled whitespace while the visible order stayed the same. Both the store
+action and the outline now operate on **element siblings only**. Also fixed:
+pointerdown on a row button started an outline drag whose pointer capture
+retargeted the click (the button's action never fired) — drags now never
+start from row buttons.
+
+Tests: `tests/m7-features.test.ts` (reorder, boundaries, undo, text-node
+handling) and `e2e/outline.spec.ts` (clicking the up arrow reorders;
+boundary arrow disabled).
+
 ## 2026-10-13 — Drag & drop round 2 (user-reported)
 
 1. **Component cards showed two hover states** — the old `.tw-component-card`

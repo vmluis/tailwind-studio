@@ -51,6 +51,16 @@ export const Icons = {
       <path d="M4 3l10 5-4.5 1.5L8 14 4 3z" />
     </svg>
   ),
+  ArrowUp: () => (
+    <svg {...base} aria-hidden="true">
+      <path d="M8 13V3M4.5 6.5L8 3l3.5 3.5" />
+    </svg>
+  ),
+  ArrowDown: () => (
+    <svg {...base} aria-hidden="true">
+      <path d="M8 3v10M4.5 9.5L8 13l3.5-3.5" />
+    </svg>
+  ),
   Plus: () => (
     <svg {...base} aria-hidden="true">
       <path d="M8 3v10M3 8h10" />

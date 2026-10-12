@@ -78,3 +78,41 @@ test("outline tab stays clickable and selects elements", async ({ page }) => {
 
   console.log("ERRORS:", JSON.stringify(errors.slice(0, 5)));
 });
+
+test("outline reorder arrows move elements within the parent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("Arrows");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForFunction(
+    () => {
+      const f = document.querySelector("iframe.tw-canvas-frame");
+      return !!f && (f.getAttribute("srcdoc") ?? "").includes("Build websites visually");
+    },
+    undefined,
+    { timeout: 10000 },
+  );
+
+  await page.getByRole("tab", { name: "Outline" }).click();
+  await page.waitForTimeout(500);
+
+  const order = async (): Promise<string[]> =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll(".tw-outline-row .tw-outline-tag")).map((e) => e.textContent ?? ""),
+    );
+
+  const before = await order();
+  // The h1 row's up arrow must exist; the first row's up arrow is disabled.
+  const h1Row = page.locator('.tw-outline-row:has(.tw-outline-tag:text-is("h1"))').first();
+  await h1Row.getByRole("button", { name: "Move up" }).click();
+  await page.waitForTimeout(400);
+  const after = await order();
+  expect(after).not.toEqual(before);
+  expect(after.indexOf("h1")).toBeLessThan(before.indexOf("h1"));
+
+  // Boundary arrows are disabled.
+  const firstRowUp = page.locator(".tw-outline-row").first().getByRole("button", { name: "Move up" });
+  await expect(firstRowUp).toBeDisabled();
+});
