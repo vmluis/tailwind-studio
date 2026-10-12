@@ -2,6 +2,28 @@
 
 All commands executed on macOS 27.0.1 (arm64), Node 22.17.1, Rust 1.99.0.
 
+## 2026-10-13 — Drag & drop round 2 (user-reported)
+
+1. **Component cards showed two hover states** — the old `.tw-component-card`
+   button styles (border + `:hover`) were still applied alongside the new
+   `.tw-component-main` inner button, so hovering drew two nested borders.
+   The card is now a positioning wrapper; only `.tw-component-main` owns the
+   hover affordance. The favorite star is hover-only (`.is-on` stays visible).
+2. **Library → canvas drag** — root cause was pointer capture: without it the
+   canvas iframe swallowed the `pointerup` and drops never completed. Fixed
+   with `setPointerCapture` on the library card. Verified end-to-end in the
+   packaged app via the selftest harness: drag start → ghost + drop line →
+   insert (page children 0 → 1).
+3. **Canvas element drag (new)** — dragging elements on the canvas (design
+   mode) now reorders siblings and re-parents into containers. The bridge
+   forwards `dndTarget` probes and the `canvasDragEnd` release (the iframe
+   swallows pointer events), the parent validates the move against the HTML
+   content model, and Escape cancels. Click-select and text editing are
+   unaffected (6px threshold + click-after-drag suppression).
+
+Regressions: `e2e/dnd-canvas.spec.ts` (reorder + re-parent on the canvas);
+`e2e/dnd-library.spec.ts` and `e2e/outline-dnd.spec.ts` unchanged.
+
 ## 2026-10-13 — Drag & drop (user-reported): outline + library→canvas
 
 1. **Library → canvas drag dropped nothing** (indicator showed, ghost stuck).

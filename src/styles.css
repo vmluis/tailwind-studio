@@ -900,30 +900,11 @@ button {
   padding: 0 8px 8px;
 }
 
+/* The card is a positioning wrapper; .tw-component-main owns the visuals so
+   hover shows exactly one affordance. */
 .tw-component-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  position: relative;
   width: 100%;
-  text-align: left;
-  border: 1px solid transparent;
-  background: white;
-  border-radius: 7px;
-  padding: 6px 9px;
-  cursor: grab;
-}
-
-.dark .tw-component-card {
-  background: var(--color-chrome-850);
-}
-
-.tw-component-card:hover {
-  border-color: var(--color-accent);
-}
-
-.tw-component-card:active {
-  cursor: grabbing;
 }
 
 .tw-component-name {
@@ -1768,7 +1749,7 @@ button {
   top: 4px;
   right: 4px;
   border: none;
-  background: rgb(255 255 255 / 0.85);
+  background: rgb(255 255 255 / 0.9);
   border-radius: 5px;
   width: 22px;
   height: 22px;
@@ -1776,6 +1757,14 @@ button {
   color: var(--color-chrome-500);
   font-size: 13px;
   line-height: 1;
+  opacity: 0;
+  transition: opacity 100ms;
+}
+
+.tw-component-card:hover .tw-fav,
+.tw-fav:focus-visible,
+.tw-fav.is-on {
+  opacity: 1;
 }
 
 .dark .tw-fav {

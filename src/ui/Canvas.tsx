@@ -18,7 +18,7 @@ import { serializeBodyContent } from "../core/serialize";
 import { isElementNode, walkTree, type EditorNode } from "../core/types";
 import { preloadAssets, inlineAssetUrls } from "../state/assets";
 import { dragBus, useLibraryDrag } from "../state/dragBus";
-import { nestingViolation } from "../core/tree";
+import { canDropInto, nestingViolation } from "../core/tree";
 import { BUILTIN_COMPONENTS } from "../core/components";
 
 interface Rect {
@@ -30,7 +30,7 @@ interface Rect {
 
 interface DragState {
   componentId: string;
-  kind: "builtin" | "user" | "outline";
+  kind: "builtin" | "user" | "outline" | "canvas";
   clientX: number;
   clientY: number;
   valid: boolean;
@@ -89,6 +89,7 @@ export function Canvas() {
     curH: number;
   } | null>(null);
   const libraryDrag = useLibraryDrag();
+  const [canvasDragId, setCanvasDragId] = useState<string | null>(null);
   const previewMode = useStore((s) => s.previewMode);
 
   const editorScript = useMemo(() => canvasEditorScript(), []);
@@ -281,6 +282,17 @@ export function Canvas() {
           handleLink(href);
           break;
         }
+        case "canvasDragStart": {
+          if (useStore.getState().previewMode) break;
+          const dragId = data["id"] as string;
+          if (dragId) setCanvasDragId(dragId);
+          break;
+        }
+        case "canvasDragEnd": {
+          // The release happened inside the iframe; complete the drop here.
+          window.dispatchEvent(new Event("canvas-drag-end"));
+          break;
+        }
         case "dndTarget": {
           const target = data["target"] as { id: string; position: string; rect: Rect } | null;
           if (!target || !drag) {
@@ -296,6 +308,22 @@ export function Canvas() {
             // Project components can go anywhere valid.
             setDropTarget({ parentId: node.id, position: { kind: "append" }, lineRect: target.rect });
             setDrag((d) => (d ? { ...d, valid: nestingViolation(node.tag, "div") === null } : d));
+            return;
+          }
+          if (drag.kind === "canvas") {
+            // Moving an existing node: validate against the content model.
+            const source = findNode(page.root, drag.componentId);
+            if (!source || source.id === node.id) {
+              setDropTarget(null);
+              return;
+            }
+            const probe = probeInsertion(page.root, node, target.position);
+            const violation = canDropInto(
+              findNode(page.root, probe.parentId) ?? page.root,
+              source,
+            );
+            setDropTarget({ parentId: probe.parentId, position: probe.position, lineRect: target.rect });
+            setDrag((d) => (d ? { ...d, valid: violation === null } : d));
             return;
           }
           const component = BUILTIN_COMPONENTS.find((c) => c.id === drag.componentId);
@@ -354,7 +382,57 @@ export function Canvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraryDrag]);
 
-  // ---------- library drag & drop ----------
+  // Canvas element drag (started from the bridge when an element is dragged).
+  useEffect(() => {
+    if (!canvasDragId || previewMode) return;
+    setDrag({ componentId: canvasDragId, kind: "canvas", clientX: -9999, clientY: -9999, valid: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvasDragId, previewMode]);
+
+  // ---------- drag & drop (library, user components, canvas elements) ----------
+  // Mirrors of the drag state so completeDrag can run from any context
+  // (window pointerup OR the bridge's canvasDragEnd message).
+  const dragRef = useRef<DragState | null>(null);
+  const dropRef = useRef<DropTarget | null>(null);
+  useEffect(() => {
+    dragRef.current = drag;
+  }, [drag]);
+  useEffect(() => {
+    dropRef.current = dropTarget;
+  }, [dropTarget]);
+
+  /** Runs the pending drop (insert or move) and clears all drag state. */
+  const completeDrag = useCallback((): void => {
+    const state = useStore.getState();
+    const target = dropRef.current;
+    const currentDrag = dragRef.current;
+    if (target && currentDrag?.valid) {
+      if (currentDrag.kind === "user") {
+        state.insertComponentInstance(currentDrag.componentId, target.parentId);
+      } else if (currentDrag.kind === "canvas") {
+        state.moveNodeTo(currentDrag.componentId, target.parentId, target.position);
+      } else {
+        state.insertAtDrop(currentDrag.componentId, { parentId: target.parentId, position: target.position });
+      }
+    }
+    dragRef.current = null;
+    dropRef.current = null;
+    setDrag(null);
+    setDropTarget(null);
+    setCanvasDragId(null);
+    post({ type: "canvasDragCancel" });
+    dragBus.stop();
+  }, [post]);
+
+  // The bridge forwards the release for canvas drags (the iframe would
+  // otherwise swallow the pointerup).
+  useEffect(() => {
+    if (!drag || drag.kind !== "canvas") return;
+    const onEnd = (): void => completeDrag();
+    window.addEventListener("canvas-drag-end", onEnd);
+    return () => window.removeEventListener("canvas-drag-end", onEnd);
+  }, [drag, completeDrag]);
+
   useEffect(() => {
     if (!drag) return;
     const onMove = (e: PointerEvent) => {
@@ -368,24 +446,15 @@ export function Canvas() {
         y: e.clientY - rect.top,
       });
     };
-    const onUp = () => {
-      const state = useStore.getState();
-      const target = dropTarget;
-      if (target && drag?.valid) {
-        if (drag.kind === "user") {
-          state.insertComponentInstance(drag.componentId, target.parentId);
-        } else {
-          state.insertAtDrop(drag.componentId, { parentId: target.parentId, position: target.position });
-        }
-      }
-      setDrag(null);
-      setDropTarget(null);
-      dragBus.stop();
+    const onUp = (): void => {
+      completeDrag();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setDrag(null);
         setDropTarget(null);
+        setCanvasDragId(null);
+        post({ type: "canvasDragCancel" });
         dragBus.stop();
       }
     };
@@ -397,7 +466,7 @@ export function Canvas() {
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("keydown", onKey);
     };
-  }, [drag, dropTarget, post]);
+  }, [drag, completeDrag, post]);
 
   // ---------- canvas keyboard: delete duplicates selection etc are handled globally ----------
 
@@ -576,7 +645,7 @@ export function Canvas() {
           className={`tw-drag-ghost${drag.valid === false ? " is-invalid" : ""}`}
           style={{ left: drag.clientX + 12, top: drag.clientY + 12 }}
         >
-          {componentName(drag.componentId)}
+          {drag.kind === "canvas" ? (findNode(page.root, drag.componentId)?.tag ?? "element") : componentName(drag.componentId)}
         </div>
       ) : null}
 
@@ -590,6 +659,7 @@ export function Canvas() {
 function componentName(id: string): string {
   return BUILTIN_COMPONENTS.find((c) => c.id === id)?.name ?? "Element";
 }
+
 
 function selectedLabel(id: string): string {
   const state = useStore.getState();

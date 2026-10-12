@@ -24,9 +24,60 @@
 
   function idOf(el) { return el ? el.getAttribute('data-tw-id') : null; }
 
+  // ---- canvas element dragging (design mode) ----
+  var dragState = null; // { startX, startY, id, active }
+  document.addEventListener('pointerdown', function (e) {
+    if (state.interact || state.editing) return;
+    if (e.button !== 0) return;
+    var el2 = closest(e.target);
+    var id = el2 ? idOf(el2) : null;
+    if (!id) { dragState = null; return; }
+    dragState = { startX: e.clientX, startY: e.clientY, id: id, active: false };
+  }, true);
+
+  document.addEventListener('pointermove', function (e) {
+    if (!dragState || state.interact || state.editing) return;
+    if (dragState.active) {
+      e.preventDefault(); // suppress text selection while dragging
+      // Forward the drop target: the parent cannot see moves inside the
+      // iframe, so compute the hovered element here and mirror dndProbe.
+      var hover = document.elementFromPoint(e.clientX, e.clientY);
+      var hoverEl = closest(hover);
+      if (!hoverEl || !hoverEl.getAttribute('data-tw-id')) hoverEl = document.body;
+      var rr = hoverEl.getBoundingClientRect();
+      var localY = e.clientY - rr.top;
+      var position = 'inside';
+      if (localY < rr.height * 0.3) position = 'before';
+      else if (localY > rr.height * 0.7) position = 'after';
+      post({ type: 'dndTarget', target: { id: idOf(hoverEl), position: position,
+        rect: { top: rr.top, left: rr.left, width: rr.width, height: rr.height } } });
+      return;
+    }
+    var dx = e.clientX - dragState.startX;
+    var dy = e.clientY - dragState.startY;
+    if (Math.sqrt(dx * dx + dy * dy) > 6) {
+      dragState.active = true;
+      // Select the element being dragged for visual feedback.
+      post({ type: 'selection', ids: [dragState.id], mode: 'replace' });
+      post({ type: 'canvasDragStart', id: dragState.id });
+    }
+  }, true);
+
+  document.addEventListener('pointerup', function () {
+    if (dragState && dragState.active) {
+      justDragged = true;
+      // Forward the release: the parent cannot see pointerup inside the iframe.
+      post({ type: 'canvasDragEnd' });
+    }
+    dragState = null;
+  }, true);
+
+  var justDragged = false;
+
   // ---- selection ----
   document.addEventListener('click', function (e) {
     if (state.editing) return;
+    if (justDragged) { justDragged = false; return; } // click after a drag: no reselect
     var el = closest(e.target);
     var id = idOf(el);
     if (!id) { post({ type: 'selection', ids: [], mode: 'replace' }); return; }
@@ -168,6 +219,8 @@
       else if (localY > r.height * 0.7) position = 'after';
       post({ type: 'dndTarget', target: { id: idOf(el4), position: position,
         rect: { top: r.top, left: r.left, width: r.width, height: r.height } } });
+    } else if (data.type === 'canvasDragCancel') {
+      dragState = null;
     } else if (data.type === 'getBodyText') {
       post({ type: 'bodyText', text: document.body.innerText });
     }
