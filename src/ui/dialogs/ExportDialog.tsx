@@ -25,6 +25,7 @@ export function ExportDialog() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ExportReport | null>(null);
+  const [format, setFormat] = useState<"html" | "jsx" | "tsx">("html");
 
   if (!open_ || !project) return null;
 
@@ -41,15 +42,25 @@ export function ExportDialog() {
     setBusy(true);
     setError(null);
     try {
-      const result = await useStore.getState().exportSite(destDir.trim(), {
-        minifyCss,
-        minifyHtml,
-        skipUnusedAssets,
-        exportLabels,
-        absolutePaths,
-        websiteUrl,
-      });
-      setReport(result);
+      if (format === "html") {
+        const result = await useStore.getState().exportSite(destDir.trim(), {
+          minifyCss,
+          minifyHtml,
+          skipUnusedAssets,
+          exportLabels,
+          absolutePaths,
+          websiteUrl,
+        });
+        setReport(result);
+      } else {
+        const result = await useStore.getState().exportReactSite(destDir.trim(), format, { skipUnusedAssets });
+        setReport({
+          files: result.files,
+          warnings: result.warnings,
+          totalBytes: result.totalBytes,
+          cssClasses: 0,
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -103,9 +114,26 @@ export function ExportDialog() {
         </div>
       </Field>
 
-      <Field label="Options">
-        <div className="tw-stack">
-          <Toggle checked={minifyCss} onChange={setMinifyCss} label="Minify CSS" />
+      <Field label="Format">
+        <div className="tw-segmented" role="group">
+          {(["html", "jsx", "tsx"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={`tw-segmented-item${format === f ? " is-active" : ""}`}
+              onClick={() => setFormat(f)}
+            >
+              {f === "html" ? "HTML" : f === "jsx" ? "React JSX" : "React TSX"}
+            </button>
+          ))}
+        </div>
+      </Field>
+
+      {format === "html" ? (
+        <>
+          <Field label="Options">
+            <div className="tw-stack">
+            <Toggle checked={minifyCss} onChange={setMinifyCss} label="Minify CSS" />
           <Toggle checked={minifyHtml} onChange={setMinifyHtml} label="Minify HTML" />
           <Toggle
             checked={skipUnusedAssets}
@@ -125,14 +153,22 @@ export function ExportDialog() {
         </div>
       </Field>
 
-      <Field label="Website URL" hint="Used for sitemap.xml and robots.txt generation.">
-        <input
-          className="tw-input"
-          value={websiteUrl}
-          placeholder="https://example.com"
-          onChange={(e) => setWebsiteUrl(e.target.value)}
-        />
-      </Field>
+          <Field label="Website URL" hint="Used for sitemap.xml and robots.txt generation.">
+            <input
+              className="tw-input"
+              value={websiteUrl}
+              placeholder="https://example.com"
+              onChange={(e) => setWebsiteUrl(e.target.value)}
+            />
+          </Field>
+        </>
+      ) : (
+        <p className="tw-dialog-hint">
+          Exports one React component per page (<code>{format === "tsx" ? ".tsx" : ".jsx"}</code>), an{" "}
+          <code>index</code> barrel and the compiled Tailwind CSS as <code>src/styles.css</code>. Reusable
+          components are resolved into their templates.
+        </p>
+      )}
 
       <div className="tw-dialog-list">
         <div className="tw-dialog-list-title">Pages</div>

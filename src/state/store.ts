@@ -39,6 +39,19 @@ import {
   type DropPosition,
 } from "../core/tree";
 import { writeProperty } from "../core/inspector";
+import { parseClass } from "../core/classes";
+import { tailwindEntryCss } from "../core/buildDoc";
+import { serializeBodyContent } from "../core/serialize";
+import { compileTailwindCss } from "../core/compile";
+import { bytesToBase64 } from "../core/export";
+import {
+  ANIMATION_PRESETS,
+  encodeAnimation,
+  ensureKeyframes,
+  extractPresetIds,
+  type AnimationConfig,
+} from "../core/animations";
+import { buildReactFiles, resolveComponents, type ReactDialect } from "../core/exportReact";
 import { rename } from "./fs";
 import { invalidateAsset } from "./assets";
 import { SPECS_BY_ID, type SectionId } from "../core/specs";
@@ -72,7 +85,7 @@ interface UiState {
   leftTab: "library" | "outline" | "files";
   leftWidth: number;
   rightOpen: boolean;
-  rightTab: "design" | "attributes" | "code";
+  rightTab: "design" | "animation" | "attributes" | "code" | "tokens";
   rightWidth: number;
   codeOpen: boolean;
   codeHeight: number;
@@ -214,6 +227,20 @@ export interface AppState extends UiState {
   setLabel: (id: string, label: string) => void;
   /** Canvas resize drag: sets width/height in px with coalesced history. */
   resizeElement: (id: string, widthPx: number | null, heightPx: number | null) => void;
+
+  // --- animations ---
+  /** Applies an animation config to the selected element. */
+  applyAnimation: (nodeId: string, config: AnimationConfig) => void;
+  /** Removes the element's animation classes. */
+  removeAnimation: (nodeId: string) => void;
+  /** Re-triggers the element's animation on the canvas. */
+  replayAnimation: (nodeId: string) => void;
+
+  // --- tokens ---
+  addSpacingToken: (name: string, value: string) => void;
+  removeSpacingToken: (name: string) => void;
+  addVarToken: (name: string, value: string) => void;
+  removeVarToken: (name: string) => void;
   toggleLock: (id: string) => void;
 
   // --- code edits ---
@@ -255,6 +282,12 @@ export interface AppState extends UiState {
   importHtml: (files: { name: string; content: string }[]) => ImportResult;
   importSiteDir: (dir: string) => Promise<ImportResult>;
   exportSite: (destDir: string, opts?: Partial<ExportOptions>) => Promise<ExportReport>;
+  /** Exports the project as React components (JSX or TSX) + compiled CSS. */
+  exportReactSite: (destDir: string, dialect: ReactDialect, opts?: { skipUnusedAssets?: boolean }) => Promise<{
+    files: string[];
+    warnings: string[];
+    totalBytes: number;
+  }>;
 
   // --- recovery ---
   autosave: () => Promise<void>;
@@ -727,7 +760,9 @@ export const useStore = create<AppState>((set, get) => {
       if (!page) return;
       const node = findById(page.root, nodeId);
       const target = findById(page.root, targetParentId);
-      if (!node || !target) return;
+      if (!node || !target) {
+        return;
+      }
       const violation = canDropInto(target, node);
       if (violation) {
         get().setStatus(violation, "error");
@@ -834,6 +869,152 @@ export const useStore = create<AppState>((set, get) => {
         node.label = label === "" ? undefined : label;
       });
     },
+
+    applyAnimation: (nodeId, config) => {
+      const project = get().project;
+      const page = get().activePage();
+      if (!project || !page) return;
+      const node = findById(page.root, nodeId);
+      if (!node || !isElementNode(node)) return;
+      if (!ANIMATION_PRESETS.some((p) => p.id === config.presetId)) {
+        get().setStatus("Unknown animation preset.", "error");
+        return;
+      }
+      // Replace any existing animate-* class for this trigger, keep others.
+      const variant = config.trigger === "hover" ? "hover" : config.trigger === "focus" ? "focus" : "";
+      const filtered = node.classes.filter((c) => {
+        const parsed = parseClass(c);
+        const variantKey = parsed.variants.join(":");
+        return !(variantKey === variant && (parsed.base === "animate-none" || parsed.base.startsWith("animate-[")));
+      });
+      const base = `animate-[${encodeAnimation(config)}]`;
+      const token = variant ? `${variant}:${base}` : base;
+      mutateNode(nodeId, "Apply animation", (n) => {
+        n.classes = [...filtered, token];
+      });
+      // Ensure the keyframes exist in the project's managed CSS block.
+      const used = new Set<string>([config.presetId]);
+      for (const p of project.pages) {
+        walkTree(p.root, (n) => {
+          if (isElementNode(n)) {
+            for (const id of extractPresetIds(n.classes)) used.add(id);
+          }
+        });
+      }
+      const nextGlobalCss = ensureKeyframes(project.globalCss, [...used]);
+      if (nextGlobalCss !== project.globalCss) {
+        set({
+          project: { ...get().project!, globalCss: nextGlobalCss, updatedAt: new Date().toISOString() },
+          dirty: true,
+        });
+      }
+    },
+
+    removeAnimation: (nodeId) => {
+      const page = get().activePage();
+      if (!page) return;
+      const node = findById(page.root, nodeId);
+      if (!node || !isElementNode(node)) return;
+      const filtered = node.classes.filter(
+        (c) => parseClass(c).base !== "animate-none" && !parseClass(c).base.startsWith("animate-["),
+      );
+      if (filtered.length === node.classes.length) return;
+      mutateNode(nodeId, "Remove animation", (n) => {
+        n.classes = filtered;
+      });
+      // Prune keyframes that are no longer referenced anywhere.
+      const project = get().project;
+      if (!project) return;
+      const used = new Set<string>();
+      for (const p of project.pages) {
+        walkTree(p.root, (n) => {
+          if (isElementNode(n)) {
+            for (const id of extractPresetIds(n.classes)) used.add(id);
+          }
+        });
+      }
+      const nextGlobalCss = ensureKeyframes(project.globalCss, [...used]);
+      if (nextGlobalCss !== project.globalCss) {
+        set({
+          project: { ...project, globalCss: nextGlobalCss, updatedAt: new Date().toISOString() },
+          dirty: true,
+        });
+      }
+    },
+
+    replayAnimation: (nodeId) => {
+      // Remove + re-apply the animate class so the CSS animation restarts.
+      const page = get().activePage();
+      if (!page) return;
+      const node = findById(page.root, nodeId);
+      if (!node || !isElementNode(node)) return;
+      const animate = node.classes.find((c) => {
+        const base = parseClass(c).base;
+        return base.startsWith("animate-[") || base === "animate-none";
+      });
+      if (!animate) {
+        get().setStatus("This element has no animation to replay.", "info");
+        return;
+      }
+      postCanvasCommand({ type: "replayAnimation", id: nodeId });
+    },
+
+    addSpacingToken: (name, value) =>
+      set((s) => {
+        if (!s.project || !/^[a-z0-9-]+$/i.test(name)) return {};
+        const list = s.project.settings.themeSpacing.filter((t) => t.name !== name);
+        return {
+          project: {
+            ...s.project,
+            settings: { ...s.project.settings, themeSpacing: [...list, { name, value }] },
+            updatedAt: new Date().toISOString(),
+          },
+          dirty: true,
+        };
+      }),
+    removeSpacingToken: (name) =>
+      set((s) => {
+        if (!s.project) return {};
+        return {
+          project: {
+            ...s.project,
+            settings: {
+              ...s.project.settings,
+              themeSpacing: s.project.settings.themeSpacing.filter((t) => t.name !== name),
+            },
+            updatedAt: new Date().toISOString(),
+          },
+          dirty: true,
+        };
+      }),
+    addVarToken: (name, value) =>
+      set((s) => {
+        if (!s.project || !/^[a-z0-9-]+$/i.test(name)) return {};
+        const list = s.project.settings.themeVars.filter((t) => t.name !== name);
+        return {
+          project: {
+            ...s.project,
+            settings: { ...s.project.settings, themeVars: [...list, { name, value }] },
+            updatedAt: new Date().toISOString(),
+          },
+          dirty: true,
+        };
+      }),
+    removeVarToken: (name) =>
+      set((s) => {
+        if (!s.project) return {};
+        return {
+          project: {
+            ...s.project,
+            settings: {
+              ...s.project.settings,
+              themeVars: s.project.settings.themeVars.filter((t) => t.name !== name),
+            },
+            updatedAt: new Date().toISOString(),
+          },
+          dirty: true,
+        };
+      }),
 
     resizeElement: (id, widthPx, heightPx) => {
       const page = get().activePage();
@@ -1471,6 +1652,40 @@ export const useStore = create<AppState>((set, get) => {
       return report;
     },
 
+    exportReactSite: async (destDir, dialect, opts) => {
+      const { project, projectDir } = get();
+      if (!project || !projectDir) throw new Error("Save the project before exporting.");
+      const { files } = buildReactFiles(project, dialect);
+      const payload = files.map((f) => ({
+        path: f.path,
+        data_base64: bytesToBase64(f.content),
+      }));
+      // Compiled CSS (same pipeline as the HTML export).
+      const entry = tailwindEntryCss(project);
+      const bodies = project.pages
+        .filter((p) => !p.hidden)
+        .map((p) => serializeBodyContent(resolveExportRoot(p.root, project.components)));
+      const { css } = await compileTailwindCss(bodies, entry);
+      const cssParts = [css, project.globalCss.trim()].filter(Boolean);
+      const globalCss = cssParts.join("\n\n");
+      payload.push({ path: "src/styles.css", data_base64: bytesToBase64(globalCss) });
+
+      // Assets.
+      if (!opts?.skipUnusedAssets) {
+        for (const a of project.assets) {
+          const url = await invoke<string>("read_asset_data_url", { projectDir: projectDir, fileName: a.name });
+          payload.push({ path: `public/assets/${a.name}`, data_base64: url.slice(url.indexOf(",") + 1) });
+        }
+      }
+
+      const result = await invoke<{ written: string[]; total_bytes: number }>("write_export_files", {
+        destDir,
+        files: payload,
+      });
+      get().setStatus(`Exported ${result.written.length} React files.`, "success");
+      return { files: result.written, warnings: [], totalBytes: result.total_bytes };
+    },
+
     // ---------------- recovery ----------------
     autosave: async () => {
       const { project, projectDir, dirty } = get();
@@ -1552,6 +1767,17 @@ function defaultInsertParent(root: EditorNode, selectedIds: string[]): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Resolves component instances for export (template content, not placeholders). */
+function resolveExportRoot(root: EditorNode, defs: ComponentDef[]): EditorNode {
+  return resolveComponents(root, defs);
+}
+
+/** Sends a command to the canvas iframe (best effort; the Canvas registers it). */
+let postCanvasCommand: (message: unknown) => void = () => {};
+export function setCanvasCommandPoster(fn: (message: unknown) => void): void {
+  postCanvasCommand = fn;
 }
 
 function loadFavorites(): string[] {

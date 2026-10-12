@@ -1003,7 +1003,11 @@ button {
   background:
     repeating-conic-gradient(var(--color-chrome-100) 0% 25%, transparent 0% 50%) 50% / 18px 18px;
   display: flex;
-  justify-content: center;
+  /* `safe center` keeps the stage centered when it fits but never pushes its
+     left edge off-screen when it overflows (which would misplace every
+     selection overlay). */
+  justify-content: safe center;
+  justify-content: flex-start;
   padding: 24px;
 }
 
@@ -2096,4 +2100,68 @@ button {
 
 .tw-outline-order .tw-icon-button:disabled {
   opacity: 0.25;
+}
+
+/* Selection drag tag (canvas reorder handle). */
+.tw-sel-drag-tag {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--color-selection);
+  color: #04283a;
+  border-radius: 4px 4px 0 0;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  cursor: grab;
+  white-space: nowrap;
+  user-select: none;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+
+.tw-sel-drag-tag:hover {
+  background: #7dd3fc;
+}
+
+.tw-sel-drag-grip {
+  opacity: 0.7;
+  font-size: 9px;
+}
+
+/* Animation panel */
+.tw-anim-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.tw-anim-preset {
+  border: 1px solid var(--color-chrome-300);
+  background: white;
+  border-radius: 6px;
+  padding: 5px 4px;
+  font-size: 10.5px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.dark .tw-anim-preset {
+  background: var(--color-chrome-800);
+  border-color: var(--color-chrome-700);
+}
+
+.tw-anim-preset.is-active {
+  border-color: var(--color-accent);
+  background: rgb(14 165 233 / 0.12);
+  color: var(--color-accent-strong);
+  font-weight: 600;
+}
+
+.tw-anim-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }

@@ -15,6 +15,7 @@ import { isElementNode, type EditorNode } from "../core/types";
 import { getAssetDataUrlCached } from "../state/assets";
 import { Field, IconButton, NumberInput, Section, Select, TextInput, Toggle } from "./controls";
 import { serializeBodyContent } from "../core/serialize";
+import { AnimationPanel, TokensPanel } from "./InspectorPanels";
 import { Icons } from "./icons";
 
 const BREAKPOINT_CHIPS = ["sm", "md", "lg", "xl", "2xl"] as const;
@@ -25,7 +26,7 @@ export function Inspector() {
   return (
     <div className="tw-panel tw-panel-right">
       <div className="tw-panel-tabs" role="tablist">
-        {(["design", "attributes", "code"] as const).map((tab) => (
+        {(["design", "animation", "attributes", "code", "tokens"] as const).map((tab) => (
           <button
             key={tab}
             role="tab"
@@ -33,11 +34,29 @@ export function Inspector() {
             className={`tw-panel-tab${rightTab === tab ? " is-active" : ""}`}
             onClick={() => useStore.getState().setUi({ rightTab: tab })}
           >
-            {tab === "design" ? "Design" : tab === "attributes" ? "Attributes" : "Code"}
+            {tab === "design"
+              ? "Design"
+              : tab === "animation"
+                ? "Animation"
+                : tab === "attributes"
+                  ? "Attributes"
+                  : tab === "code"
+                    ? "Code"
+                    : "Tokens"}
           </button>
         ))}
       </div>
-      {rightTab === "design" ? <DesignTab /> : rightTab === "attributes" ? <AttributesTab /> : <CodePanel />}
+      {rightTab === "design" ? (
+        <DesignTab />
+      ) : rightTab === "animation" ? (
+        <AnimationPanel />
+      ) : rightTab === "attributes" ? (
+        <AttributesTab />
+      ) : rightTab === "code" ? (
+        <CodePanel />
+      ) : (
+        <TokensPanel />
+      )}
     </div>
   );
 }

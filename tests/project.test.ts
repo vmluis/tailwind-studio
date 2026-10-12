@@ -286,3 +286,44 @@ describe("export extras", () => {
     expect(out).toContain('src="https://x.com/y.png"');
   });
 });
+
+describe("tokens", () => {
+  it("emits spacing and css-variable tokens into the theme", () => {
+    const project = createProject("Tokens");
+    project.settings.themeSpacing = [{ name: "gutter", value: "2.5rem" }];
+    project.settings.themeVars = [{ name: "brand-shadow", value: "0 4px 12px rgb(0 0 0 / 0.15)" }];
+    const css = buildThemeCss(project);
+    expect(css).toContain("--spacing-gutter: 2.5rem");
+    expect(css).toContain("--brand-shadow: 0 4px 12px rgb(0 0 0 / 0.15)");
+  });
+
+  it("rejects dangerous token names and values", () => {
+    const project = createProject("Evil");
+    project.settings.themeVars = [
+      { name: "ok", value: "red" },
+      { name: "bad; } * { color: red", value: "x" },
+      { name: "bad2", value: "red; } body { display: none" },
+    ];
+    const css = buildThemeCss(project);
+    expect(css).toContain("--ok: red;");
+    // The malicious names are rejected outright.
+    const lines = css.split("\n");
+    expect(lines.some((l) => l.includes("bad;"))).toBe(false);
+    // The malicious value cannot break out of its declaration.
+    const bad2Lines = lines.filter((l) => l.includes("bad2"));
+    for (const l of bad2Lines) {
+      expect(l.includes("}")).toBe(false);
+      expect(l.includes("{")).toBe(false);
+      expect(l.includes("*/")).toBe(false);
+    }
+  });
+
+  it("opens older projects with empty token lists", () => {
+    const project = createProject("Old");
+    delete (project.settings as unknown as Record<string, unknown>)["themeSpacing"];
+    delete (project.settings as unknown as Record<string, unknown>)["themeVars"];
+    const { project: fixed } = validateProject(project);
+    expect(fixed!.settings.themeSpacing).toEqual([]);
+    expect(fixed!.settings.themeVars).toEqual([]);
+  });
+});

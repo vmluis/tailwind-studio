@@ -106,6 +106,10 @@ export interface ProjectSettings {
   /** Custom design tokens rendered into `@theme`. */
   themeColors: { name: string; value: string }[];
   themeFonts: { name: string; value: string }[];
+  /** Spacing scale tokens: `--spacing-<name>` → `p-<name>`, `gap-<name>`, … */
+  themeSpacing: { name: string; value: string }[];
+  /** Arbitrary CSS variable tokens: `--<name>` → `bg-(--<name>)`, etc. */
+  themeVars: { name: string; value: string }[];
 }
 
 export interface Project {

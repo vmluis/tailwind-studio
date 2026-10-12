@@ -221,6 +221,14 @@
         rect: { top: r.top, left: r.left, width: r.width, height: r.height } } });
     } else if (data.type === 'canvasDragCancel') {
       dragState = null;
+    } else if (data.type === 'replayAnimation') {
+      var el = document.querySelector('[data-tw-id="' + data.id + '"]');
+      if (el) {
+        var cls = el.className || '';
+        el.className = cls.replace(/ ?animate-\[[^\]]*\]/, '').replace(/ ?animate-(none|spin|ping|pulse|bounce)\b/, '');
+        void el.offsetWidth; // force reflow so the animation restarts
+        el.className = cls;
+      }
     } else if (data.type === 'getBodyText') {
       post({ type: 'bodyText', text: document.body.innerText });
     }

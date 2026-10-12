@@ -65,6 +65,8 @@ export function createProject(name: string): Project {
         { name: "brand-500", value: "#3b82f6" },
       ],
       themeFonts: [],
+      themeSpacing: [],
+      themeVars: [],
     },
     globalCss: "",
     globalJs: "",
@@ -126,6 +128,9 @@ export function validateProject(data: unknown): { project: Project | null; issue
   project.settings.googleFonts ??= [];
   project.settings.themeColors ??= [];
   project.settings.themeFonts ??= [];
+  // Additive v1 fields: older projects open with empty token lists.
+  project.settings.themeSpacing ??= [];
+  project.settings.themeVars ??= [];
   project.settings.inputCss ??= defaultInputCss();
   project.globalCss ??= "";
   project.globalJs ??= "";
@@ -161,13 +166,26 @@ export function buildThemeCss(project: Project): string {
     if (!/^[a-z0-9-]+$/i.test(f.name)) continue;
     lines.push(`  --font-${f.name}: ${sanitizeCssValue(f.value)};`);
   }
+  for (const s of project.settings.themeSpacing) {
+    if (!/^[a-z0-9-]+$/i.test(s.name)) continue;
+    lines.push(`  --spacing-${s.name}: ${sanitizeCssValue(s.value)};`);
+  }
+  for (const v of project.settings.themeVars) {
+    if (!/^[a-z0-9-]+$/i.test(v.name)) continue;
+    lines.push(`  --${v.name}: ${sanitizeCssValue(v.value)};`);
+  }
   if (lines.length === 0) return "";
   return `@theme {\n${lines.join("\n")}\n}`;
 }
 
 function sanitizeCssValue(value: string): string {
-  // Strip anything that could break out of the CSS context.
-  return value.replace(/[<>{}]/g, "").trim();
+  // Allowlist: CSS values for tokens may only contain these characters.
+  // Anything else (braces, semicolons, selectors, comment markers) is dropped,
+  // so a token value can never escape its declaration.
+  return value
+    .replace(/[^a-zA-Z0-9#(),%.\-_/ ]/g, " ")
+    .replace(/\/\*|\*\//g, " ")
+    .trim();
 }
 
 /** Safelist CSS for v4 `@source inline()`. */

@@ -18,6 +18,7 @@ import { serializeBodyContent } from "../core/serialize";
 import { isElementNode, walkTree, type EditorNode } from "../core/types";
 import { preloadAssets, inlineAssetUrls } from "../state/assets";
 import { dragBus, useLibraryDrag } from "../state/dragBus";
+import { setCanvasCommandPoster } from "../state/store";
 import { canDropInto, nestingViolation } from "../core/tree";
 import { BUILTIN_COMPONENTS } from "../core/components";
 
@@ -112,6 +113,12 @@ export function Canvas() {
     const iframe = iframeRef.current;
     if (iframe?.contentWindow) iframe.contentWindow.postMessage(message, "*");
   }, []);
+
+  // Let store actions (e.g. animation replay) reach the iframe.
+  useEffect(() => {
+    setCanvasCommandPoster(post);
+    return () => setCanvasCommandPoster(() => {});
+  }, [post]);
 
   /** rAF-coalesced rect requests. */
   const rectRequest = useRef<number | null>(null);
@@ -447,7 +454,7 @@ export function Canvas() {
       });
     };
     const onUp = (): void => {
-      completeDrag();
+        completeDrag();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -501,6 +508,19 @@ export function Canvas() {
   }, [selectedIds, resizeRoot, previewMode]);
 
   const resizeRect = resizeTarget ? selectedRects[resizeTarget] : undefined;
+
+  const onTagPointerDown = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return;
+    const id = selectedIds[0];
+    if (!id) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) {
+    }
+    setCanvasDragId(id);
+    setDrag({ componentId: id, kind: "canvas", clientX: e.clientX, clientY: e.clientY, valid: true });
+  };
 
   const onResizeStart = (e: ReactPointerEvent<HTMLDivElement>): void => {
     if (!resizeTarget || !resizeRect) return;
@@ -587,6 +607,27 @@ export function Canvas() {
               <span className="tw-canvas-outline-label">{selectedLabel(id)}</span>
             </div>
           ))}
+        {/* selection drag tag (reorder handle) */}
+        {!previewMode && selectedIds.length === 1 && selectedRects[selectedIds[0]!] ? (
+          <div
+            className="tw-sel-drag-tag"
+            style={{
+              left: selectedRects[selectedIds[0]!]!.left,
+              top: selectedRects[selectedIds[0]!]!.top - 22,
+              transform: `scale(${1 / zoom})`,
+              transformOrigin: "bottom left",
+            }}
+            onPointerDown={onTagPointerDown}
+            title="Drag to reorder this element"
+            role="button"
+            aria-label="Drag to reorder"
+            tabIndex={0}
+          >
+            <span className="tw-sel-drag-grip">⠿</span>
+            <span className="tw-sel-drag-name">{selectedLabel(selectedIds[0]!)}</span>
+          </div>
+        ) : null}
+
         {/* resize handle */}
         {resizeRect && resizeTarget && !drag ? (
           <>

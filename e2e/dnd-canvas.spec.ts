@@ -68,3 +68,39 @@ test("canvas element drag reorders and re-parents", async ({ page }) => {
   });
   expect(nested).toBe(true);
 });
+
+test("selection drag tag reorders the element", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("Tag Drag");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+
+  // Select the h1.
+  await page.frameLocator("iframe.tw-canvas-frame").locator("h1").first().click({ force: true });
+  await page.waitForTimeout(600);
+
+  // The drag tag appears above the selection.
+  const tag = page.locator(".tw-sel-drag-tag");
+  await expect(tag).toBeVisible();
+  const tagBox = (await tag.boundingBox())!;
+  const pBox = (await page.frameLocator("iframe.tw-canvas-frame").locator("p").first().boundingBox())!;
+
+  // Drag the tag onto the paragraph's bottom edge (reorder after it).
+  await page.mouse.move(tagBox.x + tagBox.width / 2, tagBox.y + tagBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pBox.x + pBox.width / 2, pBox.y + pBox.height - 2, { steps: 15 });
+  await page.mouse.move(pBox.x + pBox.width / 2, pBox.y + pBox.height - 2);
+  await page.waitForTimeout(300);
+  await expect(page.locator(".tw-drop-line")).toBeVisible();
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+
+  const moved = await page.evaluate(() => {
+    const src = document.querySelector("iframe.tw-canvas-frame")?.getAttribute("srcdoc") ?? "";
+    return src.indexOf("<h1") > src.indexOf("<p");
+  });
+  expect(moved).toBe(true);
+});
