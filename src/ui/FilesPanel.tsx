@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useStore } from "../state/store";
 import { assetThumb, preloadAssets } from "../state/assets";
 import { IconButton, EmptyState } from "./controls";
+import { dragBus } from "../state/dragBus";
 import { Icons } from "./icons";
 import { open } from "@tauri-apps/plugin-dialog";
 import { BUILTIN_COMPONENTS, groupedLibrary } from "../core/components";
@@ -294,7 +295,7 @@ function ComponentCardRow({
           const onMove = (ev: PointerEvent): void => {
             if (!started && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) {
               started = true;
-              void import("../state/dragBus").then((m) => m.dragBus.start(id));
+              dragBus.start(id);
               cleanup();
             }
           };

@@ -39,6 +39,8 @@ import {
   type DropPosition,
 } from "../core/tree";
 import { writeProperty } from "../core/inspector";
+import { rename } from "./fs";
+import { invalidateAsset } from "./assets";
 import { SPECS_BY_ID, type SectionId } from "../core/specs";
 import { parseFragment, parseHtml } from "../core/parse";
 import { BUILTIN_COMPONENTS, type LibraryComponent } from "../core/components";
@@ -1180,7 +1182,6 @@ export const useStore = create<AppState>((set, get) => {
         get().setStatus(`An asset named "${clean}" already exists.`, "error");
         return false;
       }
-      const { rename } = await import("./fs");
       const ok = await rename(projectDir, oldName, clean);
       if (!ok) {
         get().setStatus(`Could not rename ${oldName}.`, "error");
@@ -1219,7 +1220,6 @@ export const useStore = create<AppState>((set, get) => {
       });
       history.commit();
       // Invalidate the data-url cache for the renamed asset.
-      const { invalidateAsset } = await import("./assets");
       invalidateAsset(projectDir, oldName);
       invalidateAsset(projectDir, clean);
       get().setStatus(`Renamed "${oldName}" to "${clean}" and updated ${project.pages.length} page(s).`, "success");

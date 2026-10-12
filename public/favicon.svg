@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0ea5e9"/>
+      <stop offset="1" stop-color="#4f46e5"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" rx="227" fill="url(#bg)"/>
+  <path d="M212 386 h330 c128 0 232 78 290 190 c-98 -74 -172 -100 -268 -100 H212 z" fill="#ffffff" opacity="0.95"/>
+  <path d="M212 470 h260 c74 0 143 30 200 88 c-62 -52 -124 -70 -200 -70 H212 z" fill="#ffffff" opacity="0.75"/>
+  <text x="700" y="640" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="330" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="-12">TW</text>
+</svg>

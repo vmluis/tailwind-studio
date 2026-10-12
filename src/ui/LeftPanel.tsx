@@ -124,7 +124,14 @@ function startLibraryDrag(e: React.PointerEvent, id: string, kind: "builtin" | "
     }
   };
   const onUp = (): void => {
-    if (!started) useStore.getState().insertLibraryComponent(id);
+    if (started) {
+      cleanup();
+      return;
+    }
+    // Click (no drag): insert at the current selection. User components
+    // insert an *instance*; built-ins insert their HTML template.
+    if (kind === "user") useStore.getState().insertComponentInstance(id);
+    else useStore.getState().insertLibraryComponent(id);
     cleanup();
   };
   const cleanup = (): void => {
