@@ -10,7 +10,7 @@
  * re-render happens on structural changes only.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useStore } from "../state/store";
 import { canvasEditorScript } from "../core/canvasScript";
 import { buildDocument, collectInlineCss } from "../core/buildDoc";
@@ -31,6 +31,7 @@ interface Rect {
 
 interface DragState {
   componentId: string;
+  kind: "builtin" | "user";
   clientX: number;
   clientY: number;
   valid: boolean;
@@ -80,7 +81,16 @@ export function Canvas() {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [assetsReady, setAssetsReady] = useState(true);
+  const [resize, setResize] = useState<{
+    id: string;
+    startW: number;
+    startH: number;
+    aspect: number;
+    curW: number;
+    curH: number;
+  } | null>(null);
   const libraryDrag = useLibraryDrag();
+  const previewMode = useStore((s) => s.previewMode);
 
   const runtimeScriptRef = useRef<string>("");
   const editorScript = useMemo(() => canvasEditorScript(), []);
@@ -134,9 +144,12 @@ export function Canvas() {
       context: "canvas",
       bodyHtml: inlined,
       tailwindRuntimeScript: runtimeScriptRef.current,
+      // The bridge stays loaded in preview mode (it routes internal links and
+      // lets the parent guard editing) but canvas editing is paused.
       editorScript,
       inlineCss: collectInlineCss(state.project, activePage),
       dark: state.previewDark,
+      runScripts: state.previewMode,
     });
     readyRef.current = false;
     const iframe = iframeRef.current;
@@ -173,6 +186,16 @@ export function Canvas() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, project, structureSignature, fullRender]);
+
+  // Preview mode changes the iframe document (scripts + interact) → re-render.
+  useEffect(() => {
+    lastStructure.current = "";
+    readyRef.current = false;
+    const activePage = useStore.getState().activePage();
+    if (activePage) fullRender();
+    post({ type: "setInteract", value: useStore.getState().previewMode });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewMode, fullRender, post]);
 
   // Dark class toggle without a full render.
   useEffect(() => {
@@ -224,6 +247,7 @@ export function Canvas() {
           break;
         }
         case "selection": {
+          if (useStore.getState().previewMode) break;
           const ids = (data["ids"] as string[]) ?? [];
           const mode = (data["mode"] as string) ?? "replace";
           useStore.getState().select(ids, mode === "toggle" ? "toggle" : "replace");
@@ -252,6 +276,7 @@ export function Canvas() {
           break;
         }
         case "textCommit": {
+          if (useStore.getState().previewMode) break;
           const id = data["id"] as string;
           const text = data["text"] as string;
           if (id) useStore.getState().setTextOf(id, text);
@@ -280,6 +305,12 @@ export function Canvas() {
           if (!page) return;
           const node = findNode(page.root, target.id);
           if (!node) return;
+          if (drag.kind === "user") {
+            // Project components can go anywhere valid.
+            setDropTarget({ parentId: node.id, position: { kind: "append" }, lineRect: target.rect });
+            setDrag((d) => (d ? { ...d, valid: nestingViolation(node.tag, "div") === null } : d));
+            return;
+          }
           const component = BUILTIN_COMPONENTS.find((c) => c.id === drag.componentId);
           if (!component) return;
           // Validate the drop with a probe insertion.
@@ -325,7 +356,13 @@ export function Canvas() {
       setDropTarget(null);
       return;
     }
-    setDrag({ componentId: libraryDrag.componentId, clientX: -9999, clientY: -9999, valid: true });
+    setDrag({
+      componentId: libraryDrag.componentId,
+      kind: libraryDrag.kind,
+      clientX: -9999,
+      clientY: -9999,
+      valid: true,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraryDrag]);
 
@@ -347,7 +384,11 @@ export function Canvas() {
       const state = useStore.getState();
       const target = dropTarget;
       if (target && drag?.valid) {
-        state.insertAtDrop(drag.componentId, { parentId: target.parentId, position: target.position });
+        if (drag.kind === "user") {
+          state.insertComponentInstance(drag.componentId, target.parentId);
+        } else {
+          state.insertAtDrop(drag.componentId, { parentId: target.parentId, position: target.position });
+        }
       }
       setDrag(null);
       setDropTarget(null);
@@ -378,11 +419,68 @@ export function Canvas() {
   const scale = zoom;
 
   const dropIndicator = useMemo(() => {
+    if (previewMode) return null;
     if (!dropTarget || !dropTarget.lineRect) return null;
     const r = dropTarget.lineRect;
     const y = dropTarget.position.kind === "before" ? r.top : dropTarget.position.kind === "after" ? r.top + r.height : r.top + r.height / 2;
     return { top: y, left: r.left, width: r.width };
   }, [dropTarget]);
+
+  /** Elements the resize handle supports: media + elements with size utilities. */
+  const resizeRoot = useStore.getState().activePage()?.root ?? null;
+  const resizeTarget = useMemo(() => {
+    if (selectedIds.length !== 1 || previewMode || !resizeRoot) return null;
+    const id = selectedIds[0]!;
+    const node = findNode(resizeRoot, id);
+    if (!node || !isElementNode(node)) return null;
+    const media = ["img", "video", "iframe", "svg", "canvas", "object", "embed"];
+    if (media.includes(node.tag)) return node.id;
+    const hasSize = node.classes.some((c: string) =>
+      /(^|:)(w|h|min-w|min-h|max-w|max-h)-/.test(c) || /(^|:)(w|h)-\[/.test(c),
+    );
+    if (hasSize) return node.id;
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds, resizeRoot, previewMode]);
+
+  const resizeRect = resizeTarget ? selectedRects[resizeTarget] : undefined;
+
+  const onResizeStart = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (!resizeTarget || !resizeRect) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const aspect = resizeRect.height > 0 ? resizeRect.width / resizeRect.height : 0;
+    setResize({
+      id: resizeTarget,
+      startW: resizeRect.width,
+      startH: resizeRect.height,
+      aspect,
+      curW: resizeRect.width,
+      curH: resizeRect.height,
+    });
+    const onMove = (ev: PointerEvent): void => {
+      setResize((r) => {
+        if (!r) return r;
+        const dx = (ev.clientX - e.clientX) / zoom;
+        const dy = (ev.clientY - e.clientY) / zoom;
+        let w = Math.max(8, r.startW + dx);
+        let h = Math.max(8, r.startH + dy);
+        if (ev.shiftKey && r.aspect > 0) {
+          // Keep the aspect ratio, driven by width.
+          h = Math.max(8, w / r.aspect);
+        }
+        useStore.getState().resizeElement(r.id, w, h);
+        return { ...r, curW: w, curH: h };
+      });
+    };
+    const onUp = (): void => {
+      setResize(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   if (!page) {
     return (
@@ -431,6 +529,49 @@ export function Canvas() {
             <span className="tw-outline-label">{selectedLabel(id)}</span>
           </div>
         ))}
+        {/* resize handle */}
+        {resizeRect && resizeTarget && !drag ? (
+          <>
+            <div
+              className="tw-resize-handle"
+              style={{
+                left: resizeRect.left + resizeRect.width - 5,
+                top: resizeRect.top + resizeRect.height - 5,
+                transform: `scale(${1 / zoom})`,
+              }}
+              onPointerDown={onResizeStart}
+              title="Drag to resize (Shift: keep aspect ratio)"
+              role="slider"
+              aria-label="Resize element"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (!resizeTarget) return;
+                const step = e.shiftKey ? 0.1 : 0.02;
+                if (e.key === "ArrowRight") {
+                  useStore.getState().resizeElement(resizeTarget, resizeRect.width * (1 + step), null);
+                } else if (e.key === "ArrowLeft") {
+                  useStore.getState().resizeElement(resizeTarget, resizeRect.width * (1 - step), null);
+                } else if (e.key === "ArrowDown") {
+                  useStore.getState().resizeElement(resizeTarget, null, resizeRect.height * (1 + step));
+                } else if (e.key === "ArrowUp") {
+                  useStore.getState().resizeElement(resizeTarget, null, resizeRect.height * (1 - step));
+                }
+              }}
+            />
+            <span
+              className="tw-resize-badge"
+              style={{
+                left: resizeRect.left,
+                top: resizeRect.top + resizeRect.height + 4,
+              }}
+            >
+              {resize
+                ? `${Math.round(resize.curW)} × ${Math.round(resize.curH)}`
+                : `${Math.round(resizeRect.width)} × ${Math.round(resizeRect.height)}`}
+            </span>
+          </>
+        ) : null}
+
         {/* drop indicator */}
         {dropIndicator ? (
           <div

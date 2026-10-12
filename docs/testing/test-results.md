@@ -2,6 +2,38 @@
 
 All commands executed on macOS 27.0.1 (arm64), Node 22.17.1, Rust 1.99.0.
 
+## 2026-10-12 — Milestone 7/8 additions (full suite re-run)
+
+### `cargo test` (Rust security unit tests)
+**PASS** — 8/8. Covers: filename sanitization (traversal payloads),
+absolute-path enforcement, out-of-root rejection (/etc, /usr), /tmp and
+/Volumes allowance, nearest-existing-ancestor canonicalization, export entry
+validation (relative-only, no `..`, no absolute, dest escape), mime
+detection, asset-name component checks.
+
+### `pnpm test` (Vitest)
+**PASS** — 92/92 across 8 suites (adds: issues checks ×13, favorites/asset
+rename ×3, export extras ×2, performance ×5).
+
+### `pnpm test:e2e` (Playwright)
+**PASS** — 6/6 (adds: export options — labels→HTML comments, root-absolute
+paths, sitemap.xml + robots.txt generation, minification shrinks output; M7
+UI — files panel, command palette, issues dialog, preview toggle).
+
+### Performance benchmark (real measurements, this machine)
+Document: 1841 elements / 66.4 KB of HTML across a 80-section page.
+
+| Operation | Measured |
+|---|---|
+| Serialize IR → HTML | 2.0 ms |
+| Re-parse HTML → IR | 30.2 ms |
+| History transaction (full snapshot + clone) | 5.9 ms/op |
+| Canvas re-render (structural diff) | patch-only for property edits |
+
+Regression guards live in `tests/performance.test.ts` (1500+ element builds,
+serialize < 500ms, parse < 1s, 50 history ops < 100ms each, walk/clone loop
+< 3s).
+
 ## 2026-10-12 — Full suite
 
 ### `pnpm typecheck` (tsc --noEmit)
@@ -59,9 +91,9 @@ project migration + repair, component definition/instance/sync/detach.
 - Original app icon (sky→indigo gradient, TW monogram + tail swoosh) generated
   from SVG with `sips`/`iconutil`; pixel-sampled to verify the artwork renders.
 
-### App launch smoke
-**PASS** — release binary launched and stayed running (10s) with no stderr
-output. Screen capture unavailable in this environment (headless session), so
+### App launch smoke (final release build)
+**PASS** — release binary (with M7/M8 features) launched and stayed running
+(7s) with no stderr output. Screen capture unavailable in this environment (headless session), so
 visual verification is covered by the app-ui e2e smoke test instead.
 
 ## Requires manual run (packaged app)

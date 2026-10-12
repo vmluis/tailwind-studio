@@ -2,36 +2,32 @@
  * Left panel — component library (drag to canvas) and document outline.
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "../state/store";
 import { groupedLibrary, searchLibrary } from "../core/components";
 import { dragBus } from "../state/dragBus";
 import { IconButton, EmptyState } from "./controls";
 import { Icons } from "./icons";
+import { FilesPanel, LibraryFavorites } from "./FilesPanel";
 
 export function LeftPanel() {
   const leftTab = useStore((s) => s.leftTab);
   return (
     <div className="tw-panel tw-panel-left">
       <div className="tw-panel-tabs" role="tablist">
-        <button
-          role="tab"
-          aria-selected={leftTab === "library"}
-          className={`tw-panel-tab${leftTab === "library" ? " is-active" : ""}`}
-          onClick={() => useStore.getState().setUi({ leftTab: "library" })}
-        >
-          Components
-        </button>
-        <button
-          role="tab"
-          aria-selected={leftTab === "outline"}
-          className={`tw-panel-tab${leftTab === "outline" ? " is-active" : ""}`}
-          onClick={() => useStore.getState().setUi({ leftTab: "outline" })}
-        >
-          Outline
-        </button>
+        {(["library", "outline", "files"] as const).map((tab) => (
+          <button
+            key={tab}
+            role="tab"
+            aria-selected={leftTab === tab}
+            className={`tw-panel-tab${leftTab === tab ? " is-active" : ""}`}
+            onClick={() => useStore.getState().setUi({ leftTab: tab })}
+          >
+            {tab === "library" ? "Components" : tab === "outline" ? "Outline" : "Files"}
+          </button>
+        ))}
       </div>
-      {leftTab === "library" ? <ComponentLibrary /> : <Outline />}
+      {leftTab === "library" ? <ComponentLibrary /> : leftTab === "outline" ? <Outline /> : <FilesPanel />}
     </div>
   );
 }
@@ -63,16 +59,24 @@ function ComponentLibrary() {
         />
       </div>
 
+      <LibraryFavorites />
+
       {project && project.components.length > 0 ? (
         <LibraryGroup title="Your Components">
           {project.components.map((def) => (
-            <ComponentCard
-              key={def.id}
-              id={def.id}
-              name={def.name}
-              hint={`${def.props.length} editable propert${def.props.length === 1 ? "y" : "ies"}`}
-              onInsert={() => useStore.getState().insertComponentInstance(def.id)}
-            />
+            <div className="tw-component-card" key={def.id}>
+              <button
+                type="button"
+                className="tw-component-main"
+                title={`${def.name} — drag to canvas, or click to insert`}
+                onPointerDown={(e) => startLibraryDrag(e, def.id, "user")}
+              >
+                <span className="tw-component-name">{def.name}</span>
+                <span className="tw-component-hint">
+                  {def.props.length} editable propert{def.props.length === 1 ? "y" : "ies"}
+                </span>
+              </button>
+            </div>
           ))}
         </LibraryGroup>
       ) : null}
@@ -80,13 +84,25 @@ function ComponentLibrary() {
       {groups.map((g) => (
         <LibraryGroup key={g.group} title={g.group}>
           {g.components.map((c) => (
-            <ComponentCard
-              key={c.id}
-              id={c.id}
-              name={c.name}
-              hint={c.hint}
-              onInsert={() => useStore.getState().insertLibraryComponent(c.id)}
-            />
+            <div className="tw-component-card" key={c.id}>
+              <button
+                type="button"
+                className="tw-component-main"
+                title={c.hint ? `${c.name} — ${c.hint}. Drag to canvas, or click to insert.` : `${c.name} — drag to canvas, or click to insert.`}
+                onPointerDown={(e) => startLibraryDrag(e, c.id)}
+              >
+                <span className="tw-component-name">{c.name}</span>
+                {c.hint ? <span className="tw-component-hint">{c.hint}</span> : null}
+              </button>
+              <button
+                type="button"
+                className={`tw-fav${useStore.getState().favorites.includes(c.id) ? " is-on" : ""}`}
+                title="Favorite"
+                onClick={() => useStore.getState().toggleFavorite(c.id)}
+              >
+                ★
+              </button>
+            </div>
           ))}
           {g.components.length === 0 ? <EmptyState title="No matches" hint="Try a different search term." /> : null}
         </LibraryGroup>
@@ -95,55 +111,28 @@ function ComponentLibrary() {
   );
 }
 
-function ComponentCard({
-  id,
-  name,
-  hint,
-  onInsert,
-}: {
-  id: string;
-  name: string;
-  hint?: string;
-  onInsert: () => void;
-}) {
-  const startRef = useRef<{ x: number; y: number } | null>(null);
-  const startedRef = useRef(false);
-
-  return (
-    <button
-      type="button"
-      className="tw-component-card"
-      title={hint ? `${name} — ${hint}. Drag to canvas, or click to insert.` : `${name} — drag to canvas, or click to insert.`}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        startRef.current = { x: e.clientX, y: e.clientY };
-        startedRef.current = false;
-        const onMove = (ev: PointerEvent) => {
-          if (!startRef.current) return;
-          const dx = ev.clientX - startRef.current.x;
-          const dy = ev.clientY - startRef.current.y;
-          if (!startedRef.current && Math.hypot(dx, dy) > 6) {
-            startedRef.current = true;
-            dragBus.start(id);
-            cleanup();
-          }
-        };
-        const onUp = () => {
-          if (!startedRef.current) onInsert();
-          cleanup();
-        };
-        const cleanup = () => {
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onUp);
-        };
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onUp);
-      }}
-    >
-      <span className="tw-component-name">{name}</span>
-      {hint ? <span className="tw-component-hint">{hint}</span> : null}
-    </button>
-  );
+/** Pointer-based drag-or-click insertion for a library component. */
+function startLibraryDrag(e: React.PointerEvent, id: string, kind: "builtin" | "user" = "builtin"): void {
+  if (e.button !== 0) return;
+  const start = { x: e.clientX, y: e.clientY };
+  let started = false;
+  const onMove = (ev: PointerEvent): void => {
+    if (!started && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) {
+      started = true;
+      dragBus.start(id, kind);
+      cleanup();
+    }
+  };
+  const onUp = (): void => {
+    if (!started) useStore.getState().insertLibraryComponent(id);
+    cleanup();
+  };
+  const cleanup = (): void => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
 }
 
 function LibraryGroup({ title, children }: { title: string; children: React.ReactNode }) {

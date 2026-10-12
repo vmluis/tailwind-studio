@@ -7,12 +7,14 @@ import {
   buildSafelistCss,
 } from "../src/core/project";
 import { SCHEMA_VERSION } from "../src/core/types";
-import { minifyCss, findReferencedAssets, findAssetsInCss } from "../src/core/export";
+import { minifyCss, findReferencedAssets, findAssetsInCss, wrapLabels, makePathsAbsolute } from "../src/core/export";
 import { buildDocument } from "../src/core/buildDoc";
 import { insertHtmlIntoProject, insertComponentIntoProject } from "./helpers";
 import { useStore } from "../src/state/store";
 import { importHtmlFiles, findLocalRefs } from "../src/core/import";
 import { tailwindEntryCss } from "../src/core/buildDoc";
+import { serializeBodyContent } from "../src/core/serialize";
+import { parseFragment } from "../src/core/parse";
 
 describe("project lifecycle", () => {
   it("creates a project with one home page", () => {
@@ -261,5 +263,27 @@ describe("test helpers", () => {
     expect(node.tag).toBe("p");
     const card = insertComponentIntoProject(project, "card");
     expect(card.tag).toBe("div");
+  });
+});
+
+describe("export extras", () => {
+  it("wraps labelled nodes in export comments", () => {
+    const project = createProject("Labels");
+    const { nodes } = parseFragment('<section><h1>Hi</h1></section>');
+    project.pages[0]!.root.children = nodes;
+    project.pages[0]!.root.children[0]!.label = "Hero";
+    const html = serializeBodyContent(project.pages[0]!.root, { includeIds: true });
+    const wrapped = wrapLabels(project.pages[0]!.root, html).replace(/ data-tw-id="[^"]*"/g, "");
+    expect(wrapped).toContain("<!-- Start: Hero -->");
+    expect(wrapped).toContain("<!-- End: Hero -->");
+    expect(wrapped).not.toContain("data-tw-id");
+  });
+
+  it("rewrites asset paths to root-absolute", () => {
+    const html = '<img src="logo.png"><a href="logo.png">x</a><img src="https://x.com/y.png">';
+    const out = makePathsAbsolute(html, ["logo.png"]);
+    expect(out).toContain('<img src="/logo.png">');
+    expect(out).toContain('<a href="/logo.png">x</a>');
+    expect(out).toContain('src="https://x.com/y.png"');
   });
 });

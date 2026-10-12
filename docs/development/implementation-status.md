@@ -3,7 +3,7 @@
 Status values: Not researched / Researched / Planned / In progress /
 Implemented / Tested / Verified / Blocked / Deferred.
 
-Last updated: 2026-10-12 (Milestone 6 build; release build green).
+Last updated: 2026-10-13 (Milestones 7 + 8; release build green).
 
 ## Milestones
 
@@ -16,8 +16,8 @@ Last updated: 2026-10-12 (Milestone 6 build; release build green).
 | M4 Projects & code editor | **Implemented** | persistence logic unit-tested; Tauri IPC path exercised via release binary launch (manual QA recommended) |
 | M5 Components | **Verified** | definition/instance/sync/detach tests |
 | M6 Import, preview, export | **Tested** | export+compile+render e2e green; import unit-tested; full desktop import/export flow needs manual QA in the packaged app |
-| M7 Advanced editing | Deferred | see known limitations |
-| M8 Hardening & release | In progress | packaging done; security review pass needed |
+| M7 Advanced editing | **Tested** | resize handles, issues checker, command palette, favorites, project browser + asset rename, preview mode, export extras (labels/absolute paths/sitemap/robots) |
+| M8 Hardening & release | **Tested** | Rust security unit tests (8), perf benchmark guards (5), full release build |
 
 ## Feature detail (highlights)
 
@@ -59,13 +59,40 @@ Last updated: 2026-10-12 (Milestone 6 build; release build green).
   CSS/JS, pages management.
 - Autosave (20s) + dirty tracking + status reporting.
 
+### Verified in Milestone 7 (2026-10-13)
+
+- **Check for Issues** (13 unit tests): missing/empty alt, empty links and
+  buttons, duplicate ids, heading hierarchy jumps, multiple/missing h1,
+  unlabelled form controls, inline styles, aria checks; runs per project
+  page, skips hidden pages, click-to-navigate.
+- **Command palette** (Cmd+K): fuzzy search over ~75 commands + all library
+  components; keyboard navigation.
+- **Favorites**: star any library component; persisted to localStorage.
+- **Project browser (Files panel)**: pages (add/duplicate/delete/homepage),
+  assets (import/thumbnail/rename-with-reference-rewrite/delete/insert),
+  components (insert/update-all/delete), issues summary.
+- **Asset rename**: verifies no collisions, sanitizes names (no traversal),
+  rewrites references across all pages + CSS, invalidates cache.
+- **Preview mode**: links navigate internal pages, page JS runs, editing
+  paused; canvas bridge guards selection/text commits while previewing.
+- **Resize handles**: drag or arrow-key resize on media/sized elements;
+  writes w-/h- utilities with coalesced history (one undo per drag).
+- **Export extras**: `exportLabels` (comments), `absolutePaths`
+  (root-absolute URLs), `websiteUrl` → sitemap.xml + robots.txt; minification
+  verified in e2e.
+- **Security (Rust)**: 8 unit tests covering path validation, traversal
+  rejection, scope confinement, export entry validation, sanitization.
+- **Performance guards**: 1500+ element documents serialize in ~2ms, reparse
+  ~30ms, history ops ~6ms.
+
 ### Known gaps (tracked, not faked)
 - Margin/padding drag handles on the canvas → deferred (inspector + variants
   cover the same ground).
 - Panel rearrangement between left/right sidebars → deferred.
 - Group/peer variant one-click editing → add `group`/`peer` marker class then
   use variant chips.
-- Element resize handles (img/column) → deferred.
+- Margin/padding drag handles on the canvas → deferred (inspector covers it).
+- Element resize handles → **implemented** (media + sized elements).
 - JS Tailwind plugins → unsupported (compiler runs in WebKit).
 - SASS → unsupported.
 - Animations panel, check-for-issues audit, image optimization, sitemap,

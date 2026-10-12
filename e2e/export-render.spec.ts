@@ -137,3 +137,59 @@ test.describe("export and generated site", () => {
     expect(result.headLink).toContain("fonts.googleapis.com");
   });
 });
+
+test.describe("export options", () => {
+  test("respects exportLabels, absolutePaths and generates sitemap/robots", async ({ page }) => {
+    await page.goto("/export-harness.html");
+    await page.waitForFunction(() => window.__e2eReady === true);
+
+    const result = await page.evaluate(async () => {
+      return (await window.runExport({
+        exportLabels: true,
+        absolutePaths: true,
+        websiteUrl: "https://example.com",
+      })) as unknown as ExportResult;
+    });
+
+    expect(result.report.files).toContain("sitemap.xml");
+    expect(result.report.files).toContain("robots.txt");
+
+    const indexHtml = result.files.find((f) => f.path === "index.html")!.content;
+    const sitemap = result.files.find((f) => f.path === "sitemap.xml")!.content;
+    const robots = result.files.find((f) => f.path === "robots.txt")!.content;
+
+    // Labels become comments; ids still stripped.
+    expect(indexHtml).toContain("<!-- Start: Hero -->");
+    expect(indexHtml).toContain("<!-- End: Hero -->");
+    expect(indexHtml).not.toContain("data-tw-id");
+
+    // Root-absolute asset paths.
+    expect(indexHtml).toContain('href="/assets/main.css"');
+    // sitemap + robots generated.
+    expect(result.report.files.some((f) => f === "sitemap.xml")).toBe(true);
+
+    // Sitemap + robots reference the site URL and the homepage.
+    expect(sitemap).toContain("<loc>https://example.com/</loc>");
+    expect(robots).toContain("Sitemap: https://example.com/sitemap.xml");
+    expect(robots).toContain("User-agent: *");
+  });
+
+  test("minification shrinks output without breaking it", async ({ page }) => {
+    await page.goto("/export-harness.html");
+    await page.waitForFunction(() => window.__e2eReady === true);
+
+    const plain = await page.evaluate(async () => (await window.runExport()) as unknown as ExportResult);
+    const min = await page.evaluate(
+      async () => (await window.runExport({ minifyCss: true, minifyHtml: true })) as unknown as ExportResult,
+    );
+
+    const plainCss = plain.files.find((f) => f.path === "assets/main.css")!.content;
+    const minCss = min.files.find((f) => f.path === "assets/main.css")!.content;
+    expect(minCss.length).toBeLessThan(plainCss.length);
+
+    const plainHtml = plain.files.find((f) => f.path === "index.html")!.content;
+    const minHtml = min.files.find((f) => f.path === "index.html")!.content;
+    expect(minHtml.length).toBeLessThan(plainHtml.length);
+    expect(minHtml).toContain("<!doctype html>");
+  });
+});

@@ -19,6 +19,9 @@ export function ExportDialog() {
   const [minifyCss, setMinifyCss] = useState(false);
   const [minifyHtml, setMinifyHtml] = useState(false);
   const [skipUnusedAssets, setSkipUnusedAssets] = useState(true);
+  const [exportLabels, setExportLabels] = useState(false);
+  const [absolutePaths, setAbsolutePaths] = useState(false);
+  const [websiteUrl, setWebsiteUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ExportReport | null>(null);
@@ -38,7 +41,14 @@ export function ExportDialog() {
     setBusy(true);
     setError(null);
     try {
-      const result = await useStore.getState().exportSite(destDir.trim(), { minifyCss, minifyHtml, skipUnusedAssets });
+      const result = await useStore.getState().exportSite(destDir.trim(), {
+        minifyCss,
+        minifyHtml,
+        skipUnusedAssets,
+        exportLabels,
+        absolutePaths,
+        websiteUrl,
+      });
       setReport(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -102,7 +112,26 @@ export function ExportDialog() {
             onChange={setSkipUnusedAssets}
             label="Copy only referenced assets"
           />
+          <Toggle
+            checked={exportLabels}
+            onChange={setExportLabels}
+            label="Export labels as HTML comments"
+          />
+          <Toggle
+            checked={absolutePaths}
+            onChange={setAbsolutePaths}
+            label="Use root-absolute asset paths (/assets/…)"
+          />
         </div>
+      </Field>
+
+      <Field label="Website URL" hint="Used for sitemap.xml and robots.txt generation.">
+        <input
+          className="tw-input"
+          value={websiteUrl}
+          placeholder="https://example.com"
+          onChange={(e) => setWebsiteUrl(e.target.value)}
+        />
       </Field>
 
       <div className="tw-dialog-list">

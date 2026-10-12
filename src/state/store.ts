@@ -67,7 +67,7 @@ export const DEVICE_PRESETS: ViewportPreset[] = [
 interface UiState {
   appearance: Appearance;
   leftOpen: boolean;
-  leftTab: "library" | "outline";
+  leftTab: "library" | "outline" | "files";
   leftWidth: number;
   rightOpen: boolean;
   rightTab: "design" | "attributes" | "code";
@@ -89,6 +89,8 @@ interface UiState {
     import: boolean;
     settings: boolean;
     recovery: string[] | null;
+    issues: boolean;
+    commandPalette: boolean;
   };
   lastExport: ExportReport | null;
 }
@@ -112,7 +114,15 @@ const DEFAULT_UI: UiState = {
   libraryQuery: "",
   outlineQuery: "",
   statusMessage: null,
-  dialogs: { newProject: false, export: false, import: false, settings: false, recovery: null },
+  dialogs: {
+    newProject: false,
+    export: false,
+    import: false,
+    settings: false,
+    recovery: null,
+    issues: false,
+    commandPalette: false,
+  },
   lastExport: null,
 };
 
@@ -129,6 +139,10 @@ export interface AppState extends UiState {
   selectedIds: string[];
   clipboard: EditorNode[];
   lastSavedAt: string | null;
+  /** Interactive preview: links navigate, page JS runs, editing paused. */
+  previewMode: boolean;
+  /** Favorited library component ids (persisted in localStorage). */
+  favorites: string[];
   history: History<Project>;
 
   // --- derived getters ---
@@ -144,6 +158,8 @@ export interface AppState extends UiState {
   setActiveVariants: (variants: string[]) => void;
   toggleVariant: (variant: string) => void;
   setDialog: (key: keyof UiState["dialogs"], value: boolean | string[] | null) => void;
+  setPreviewMode: (enabled: boolean) => void;
+  toggleFavorite: (componentId: string) => void;
 
   // --- project lifecycle ---
   newProject: (name: string) => void;
@@ -192,6 +208,8 @@ export interface AppState extends UiState {
   setTextOf: (id: string, text: string) => void;
   setClassesOf: (id: string, classes: string[]) => void;
   setLabel: (id: string, label: string) => void;
+  /** Canvas resize drag: sets width/height in px with coalesced history. */
+  resizeElement: (id: string, widthPx: number | null, heightPx: number | null) => void;
   toggleLock: (id: string) => void;
 
   // --- code edits ---
@@ -209,6 +227,7 @@ export interface AppState extends UiState {
   // --- assets ---
   importAssets: (paths: string[]) => Promise<void>;
   deleteAsset: (name: string) => Promise<void>;
+  renameAsset: (oldName: string, newName: string) => Promise<boolean>;
   setImageAsset: (nodeId: string, assetName: string) => void;
 
   // --- settings ---
@@ -281,13 +300,22 @@ export const useStore = create<AppState>((set, get) => {
   }
 
   /** Mutates any node found in the tree (classes/attrs/text). */
-  function mutateNode(nodeId: string, label: string, fn: (node: EditorNode) => void): void {
-    mutatePage(label, (root) => {
-      const next = cloneNode(root, true);
-      const node = findById(next, nodeId);
-      if (node) fn(node);
-      return next;
-    });
+  function mutateNode(
+    nodeId: string,
+    label: string,
+    fn: (node: EditorNode) => void,
+    coalesceKey?: string,
+  ): void {
+    mutatePage(
+      label,
+      (root) => {
+        const next = cloneNode(root, true);
+        const node = findById(next, nodeId);
+        if (node) fn(node);
+        return next;
+      },
+      coalesceKey,
+    );
   }
 
   return {
@@ -299,6 +327,8 @@ export const useStore = create<AppState>((set, get) => {
     selectedIds: [],
     clipboard: [],
     lastSavedAt: null,
+    previewMode: false,
+    favorites: loadFavorites(),
     history: undefined as unknown as History<Project>,
 
     // ---------------- derived ----------------
@@ -337,6 +367,27 @@ export const useStore = create<AppState>((set, get) => {
       })),
     setDialog: (key, value) =>
       set((s) => ({ dialogs: { ...s.dialogs, [key]: value } })),
+    setPreviewMode: (enabled) => {
+      set({ previewMode: enabled });
+      useStore.getState().setStatus(
+        enabled
+          ? "Preview mode: links and scripts are live. Editing is paused."
+          : "Design mode: editing enabled.",
+        "info",
+      );
+    },
+    toggleFavorite: (componentId) =>
+      set((s) => {
+        const favorites = s.favorites.includes(componentId)
+          ? s.favorites.filter((f) => f !== componentId)
+          : [...s.favorites, componentId];
+        try {
+          localStorage.setItem("tailwindstudio:favorites", JSON.stringify(favorites));
+        } catch {
+          // storage unavailable — favorites stay session-only
+        }
+        return { favorites };
+      }),
 
     // ---------------- project lifecycle ----------------
     newProject: (name) => {
@@ -762,6 +813,26 @@ export const useStore = create<AppState>((set, get) => {
       });
     },
 
+    resizeElement: (id, widthPx, heightPx) => {
+      const page = get().activePage();
+      if (!page) return;
+      const node = findById(page.root, id);
+      if (!node || !isElementNode(node)) return;
+      // Compute the target classes from the CURRENT node, then write them
+      // onto the tree copy inside the history transaction (coalesced while
+      // the resize drag continues).
+      let classes = node.classes;
+      const setSide = (specId: "width" | "height", value: string): void => {
+        const spec = SPECS_BY_ID[specId]!;
+        classes = writeProperty(classes, spec, { variants: [], side: "all", value });
+      };
+      if (widthPx !== null) setSide("width", `${Math.round(widthPx)}px`);
+      if (heightPx !== null) setSide("height", `${Math.round(heightPx)}px`);
+      if (classes.join(" ") === node.classes.join(" ")) return; // no-op
+      mutateNode(id, "Resize", (n) => {
+        n.classes = classes;
+      }, `resize-${id}`);
+    },
     toggleLock: (id) => {
       mutateNode(id, "Toggle lock", (node) => {
         node.locked = !node.locked;
@@ -1098,6 +1169,63 @@ export const useStore = create<AppState>((set, get) => {
       });
     },
 
+    renameAsset: async (oldName, newName) => {
+      const { project, projectDir } = get();
+      if (!project || !projectDir) return false;
+      let clean = newName.trim().replace(/[^\w.\-]/g, "-");
+      // Reject traversal-ish or hidden names outright.
+      if (/^\.|\.\./.test(clean)) clean = clean.replace(/\.+/g, "");
+      if (clean === "" || clean === oldName) return false;
+      if (project.assets.some((a) => a.name === clean)) {
+        get().setStatus(`An asset named "${clean}" already exists.`, "error");
+        return false;
+      }
+      const { rename } = await import("./fs");
+      const ok = await rename(projectDir, oldName, clean);
+      if (!ok) {
+        get().setStatus(`Could not rename ${oldName}.`, "error");
+        return false;
+      }
+      // Rewrite known references across all pages and CSS.
+      const history = getHistory();
+      history.begin("Rename asset");
+      const esc = escapeRegExp(oldName);
+      const re = new RegExp(esc, "g");
+      const pages = project.pages.map((page) => {
+        const root = cloneNode(page.root, true);
+        walkTree(root, (node) => {
+          for (const attrName of ["src", "href", "poster", "srcset"]) {
+            const value = node.attrs[attrName];
+            if (value && value.includes(oldName)) {
+              node.attrs[attrName] = value.replace(re, clean);
+            }
+          }
+        });
+        const css = page.css.includes(oldName) ? page.css.replace(re, clean) : page.css;
+        return root === page.root && css === page.css ? page : { ...page, root, css };
+      });
+      const globalCss = project.globalCss.includes(oldName)
+        ? project.globalCss.replace(re, clean)
+        : project.globalCss;
+      set({
+        project: {
+          ...project,
+          pages,
+          globalCss,
+          assets: project.assets.map((a) => (a.name === oldName ? { ...a, name: clean } : a)),
+          updatedAt: new Date().toISOString(),
+        },
+        dirty: true,
+      });
+      history.commit();
+      // Invalidate the data-url cache for the renamed asset.
+      const { invalidateAsset } = await import("./assets");
+      invalidateAsset(projectDir, oldName);
+      invalidateAsset(projectDir, clean);
+      get().setStatus(`Renamed "${oldName}" to "${clean}" and updated ${project.pages.length} page(s).`, "success");
+      return true;
+    },
+
     setImageAsset: (nodeId, assetName) => {
       const page = get().activePage();
       const node = page ? findById(page.root, nodeId) : null;
@@ -1303,7 +1431,15 @@ export const useStore = create<AppState>((set, get) => {
       const report = await exportProject(
         project,
         projectDir,
-        { destDir, minifyCss: opts?.minifyCss ?? false, minifyHtml: opts?.minifyHtml ?? false, skipUnusedAssets: opts?.skipUnusedAssets ?? true },
+        {
+          destDir,
+          minifyCss: opts?.minifyCss ?? false,
+          minifyHtml: opts?.minifyHtml ?? false,
+          skipUnusedAssets: opts?.skipUnusedAssets ?? true,
+          exportLabels: opts?.exportLabels ?? false,
+          absolutePaths: opts?.absolutePaths ?? false,
+          websiteUrl: opts?.websiteUrl ?? "",
+        },
         {
           readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
           writeFiles: exportInvoke.writeFiles,
@@ -1392,6 +1528,20 @@ function defaultInsertParent(root: EditorNode, selectedIds: string[]): string {
     }
   }
   return root.id;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function loadFavorites(): string[] {
+  try {
+    const raw = localStorage.getItem("tailwindstudio:favorites");
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 function kindFor(name: string): "image" | "font" | "svg" | "video" | "other" {

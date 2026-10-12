@@ -13,6 +13,8 @@ import { ExportDialog } from "./ui/dialogs/ExportDialog";
 import { SettingsDialog } from "./ui/dialogs/SettingsDialog";
 import { ImportDialog } from "./ui/dialogs/ImportDialog";
 import { RecoveryDialog } from "./ui/dialogs/RecoveryDialog";
+import { IssuesDialog } from "./ui/dialogs/IssuesDialog";
+import { CommandPalette } from "./ui/dialogs/CommandPalette";
 import { CodePanel } from "./ui/Inspector";
 import { open } from "@tauri-apps/plugin-dialog";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -166,6 +168,15 @@ export default function App() {
         case "zoom-reset":
           s.setZoom(1);
           break;
+        case "check-issues":
+          if (s.project) s.setDialog("issues", true);
+          break;
+        case "toggle-preview":
+          s.setPreviewMode(!s.previewMode);
+          break;
+        case "command-palette":
+          s.setDialog("commandPalette", true);
+          break;
         case "toggle-dark-mode":
           s.setUi({ appearance: s.appearance === "dark" ? "light" : "dark" });
           break;
@@ -235,6 +246,21 @@ export default function App() {
       if (meta && e.key.toLowerCase() === "d") {
         e.preventDefault();
         s.duplicateSelected();
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        s.setDialog("commandPalette", true);
+        return;
+      }
+      if (e.key === "F" && e.shiftKey && !meta) {
+        e.preventDefault();
+        s.setDialog("issues", true);
+        return;
+      }
+      if (meta && e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        s.setPreviewMode(!s.previewMode);
         return;
       }
       if (typing) return;
@@ -327,6 +353,8 @@ export default function App() {
       <SettingsDialog />
       <ImportDialog />
       <RecoveryDialog />
+      <IssuesDialog />
+      <CommandPalette />
     </div>
   );
 }

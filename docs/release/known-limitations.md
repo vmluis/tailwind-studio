@@ -18,9 +18,10 @@ alternative for each. Nothing here is hidden behind the UI.
 2. **Group/peer variants are not one-click.**
    Alternative: add the `group`/`peer` marker class (Attributes tab), then
    use the variant chips — `group-hover:` etc. utilities parse and round-trip.
-3. **No element resize handles / margin-padding drag handles on the canvas.**
+3. **No margin/padding drag handles on the canvas.**
    Alternative: inspector sizing + spacing controls with per-side selection
-   and responsive variants cover the same values.
+   and responsive variants cover the same values. (Element resize *handles*
+   ARE implemented for media/sized elements — see the user guide.)
 4. **SASS is not supported.** The project uses plain CSS + Tailwind.
 5. **Animation timeline (scroll/hover/load keyframes) not implemented.**
    Transition/transform utilities and arbitrary CSS are available; import of
@@ -34,6 +35,8 @@ alternative for each. Nothing here is hidden behind the UI.
    images can make canvas renders slower; the exported site uses real files.
 8. **Panel rearrangement between the left/right sidebars is limited to
    resizing/collapsing** (custom layout persistence is not implemented).
+9. **Component export/import as portable files** — components live inside the
+   project file; there is no `.twcomp` sharing format yet.
 
 ## Projects / files
 
@@ -41,8 +44,7 @@ alternative for each. Nothing here is hidden behind the UI.
 10. **Project file edits by external tools are not watched** — reload the
     project (File → Open) if `project.json` changes outside the app.
 11. **Asset optimization (compression/format conversion) is not implemented.**
-12. **Component import/export as portable files is not implemented** —
-    components live inside the project file.
+
 
 ## Import / export
 
@@ -57,7 +59,9 @@ alternative for each. Nothing here is hidden behind the UI.
 
 ## Testing
 
-16. **Packaged-app GUI flows are not automated** (native dialogs need a user).
+17. **Packaged-app GUI flows are not automated** (native dialogs need a user).
     They are marked "requires manual run" in docs/testing/test-results.md.
     The e2e suite covers the engine, export pipeline and UI shell in a browser
     harness instead.
+18. **History performance on very large documents** is measured (≈6ms per
+    transaction at ~1800 elements) but not benchmarked on low-end hardware.

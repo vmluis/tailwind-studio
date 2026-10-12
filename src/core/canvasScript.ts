@@ -54,7 +54,7 @@ export function canvasEditorScript(): string {
 
   // ---- hover ----
   document.addEventListener('mousemove', function (e) {
-    if (state.editing) return;
+    if (state.editing || state.interact) return;
     var id = idOf(closest(e.target));
     if (id !== state.hoverId) {
       state.hoverId = id;
@@ -69,6 +69,7 @@ export function canvasEditorScript(): string {
 
   // ---- text editing ----
   document.addEventListener('dblclick', function (e) {
+    if (state.interact) return; // preview: allow native text selection
     var el = closest(e.target);
     if (!el) return;
     var id = idOf(el);

@@ -3,10 +3,10 @@ import { parseFragment } from "../src/core/parse";
 import { BUILTIN_COMPONENTS } from "../src/core/components";
 import type { EditorNode, Project } from "../src/core/types";
 
-/** Inserts raw HTML into the project's active page body. */
+/** Inserts raw HTML into the project's active page body (first element node). */
 export function insertHtmlIntoProject(project: Project, html: string): EditorNode {
   const { nodes } = parseFragment(html);
-  const node = nodes[0]!;
+  const node = nodes.find((n) => n.tag !== "#text" && n.tag !== "#comment") ?? nodes[0]!;
   project.pages[0]!.root.children.push(node);
   return node;
 }

@@ -29,6 +29,13 @@ export function getAssetDataUrl(projectDir: string, name: string): Promise<strin
   return promise;
 }
 
+/** Drops cached entries for a renamed/updated asset. */
+export function invalidateAsset(projectDir: string, name: string): void {
+  const key = `${projectDir}::${name}`;
+  cache.delete(key);
+  inflight.delete(key);
+}
+
 /** Synchronous cache lookup for previews (returns null when not cached). */
 export function getAssetDataUrlCached(projectDir: string, name: string): string | null {
   return cache.get(`${projectDir}::${name}`) ?? null;
@@ -90,7 +97,7 @@ export async function preloadAssets(project: Project, projectDir: string | null)
   );
 }
 
-export function assetThumb(projectDir: string, name: string, kind: string): string {
+export function assetThumb(projectDir: string | null, name: string, kind: string): string {
   if (kind === "image" || kind === "svg") {
     return cache.get(`${projectDir}::${name}`) ?? placeholderSvg(name);
   }

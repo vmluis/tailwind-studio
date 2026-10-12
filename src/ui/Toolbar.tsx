@@ -6,12 +6,19 @@ import { useStore, DEVICE_PRESETS } from "../state/store";
 import { IconButton, Segmented } from "./controls";
 import { Icons } from "./icons";
 import { open } from "@tauri-apps/plugin-dialog";
+import { useMemo } from "react";
+import { checkProject, summarize } from "../core/issues";
 
 export function Toolbar() {
   const project = useStore((s) => s.project);
   const viewport = useStore((s) => s.viewport);
   const zoom = useStore((s) => s.zoom);
   const previewDark = useStore((s) => s.previewDark);
+  const previewMode = useStore((s) => s.previewMode);
+  const issueBadge = useMemo(
+    () => (project ? summarize(checkProject(project)) : null),
+    [project],
+  );
 
   const onSave = async (): Promise<void> => {
     const state = useStore.getState();
@@ -57,6 +64,15 @@ export function Toolbar() {
         </button>
       </div>
 
+      <button
+        className={`tw-button${previewMode ? " tw-button-primary" : ""}`}
+        onClick={() => useStore.getState().setPreviewMode(!previewMode)}
+        title="Preview mode: links and scripts are live, editing is paused (Cmd+Shift+P)"
+      >
+        <Icons.Eye />
+        {previewMode ? "Previewing" : "Preview"}
+      </button>
+
       <div className="tw-toolbar-sep" />
 
       <Segmented
@@ -101,6 +117,17 @@ export function Toolbar() {
       >
         {previewDark ? <Icons.Moon /> : <Icons.Sun />}
       </IconButton>
+      <button
+        className="tw-button"
+        onClick={() => useStore.getState().setDialog("issues", true)}
+        disabled={!project}
+        title="Check the project for accessibility and structure issues"
+      >
+        <Icons.Cursor />
+        Issues{issueBadge && issueBadge.errors + issueBadge.warnings > 0
+          ? ` (${issueBadge.errors + issueBadge.warnings})`
+          : ""}
+      </button>
       <button className="tw-button" onClick={() => useStore.getState().setDialog("settings", true)} title="Project settings & design tokens">
         <Icons.Settings />
         Settings

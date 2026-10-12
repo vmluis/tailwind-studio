@@ -22,6 +22,12 @@ export interface ExportOptions {
   minifyHtml: boolean;
   /** Copy only assets that are referenced. */
   skipUnusedAssets: boolean;
+  /** Wrap labelled elements in <!-- Start: X --> comments. */
+  exportLabels: boolean;
+  /** Prefix resource URLs with "/" (root-absolute paths). */
+  absolutePaths: boolean;
+  /** Base URL used for sitemap.xml and robots.txt generation. */
+  websiteUrl: string;
 }
 
 export interface ExportReport {
@@ -81,6 +87,39 @@ function base64FromDataUrl(dataUrl: string): string {
   return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }
 
+/** Rewrites known asset references in serialized HTML to root-absolute. */
+export function makePathsAbsolute(html: string, assetNames: string[]): string {
+  let out = html;
+  for (const name of assetNames) {
+    out = out.replace(new RegExp(`((?:src|href|poster)=")${escapeRegExp(name)}`, "g"), `$1/${name}`);
+    out = out.replace(new RegExp(`(srcset="[^"]*?)\\b${escapeRegExp(name)}`, "g"), `$1/${name}`);
+  }
+  return out;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Wraps labelled nodes in export comments (<!-- Start: name -->). */
+export function wrapLabels(root: EditorNode, body: string): string {
+  const labels: { id: string; tag: string; label: string }[] = [];
+  walkTree(root, (node) => {
+    if (node.label && node.tag !== "body") labels.push({ id: node.id, tag: node.tag, label: node.label });
+  });
+  if (labels.length === 0) return body;
+  let out = body;
+  for (const l of labels) {
+    const open = new RegExp(`(<${l.tag}\\b[^>]*data-tw-id="${l.id}"[^>]*>)`);
+    out = out.replace(open, `<!-- Start: ${l.label} -->$1<!-- End: ${l.label} -->`);
+  }
+  return out;
+}
+
+function escapeXml(value: string): string {
+  return value.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 /** Minimal CSS minifier (safe: only removes comments/whitespace). */
 export function minifyCss(css: string): string {
   return css
@@ -116,7 +155,10 @@ export async function exportProject(
   const assetNames = new Set(project.assets.map((a) => a.name));
   const usedAssets = new Set<string>();
   const serialized = pages.map((page) => {
-    const body = serializeBodyContent(page.root);
+    let body = serializeBodyContent(page.root, { includeIds: options.exportLabels });
+    if (options.absolutePaths) {
+      body = makePathsAbsolute(body, project.assets.map((a) => a.name));
+    }
     for (const name of findReferencedAssets(page.root, assetNames)) usedAssets.add(name);
     for (const name of findAssetsInCss(page.css, assetNames)) usedAssets.add(name);
     return { page, body };
@@ -156,17 +198,22 @@ export async function exportProject(
   const usedFileNames = new Set<string>();
   for (const { page, body } of serialized) {
     const isHome = page.id === project.homepageId;
+    // When labels are enabled, bodies carry ids for matching; strip them
+    // again before writing (exports must never contain editor identifiers).
+    const labelled = options.exportLabels
+      ? wrapLabels(page.root, body).replace(/ data-tw-id="[^"]*"/g, "")
+      : body;
     const html = buildDocument({
       project,
       page,
       context: "export",
-      bodyHtml: options.minifyHtml ? minifyHtml(body) : body,
-      cssHref: "assets/main.css",
+      bodyHtml: options.minifyHtml ? minifyHtml(labelled) : labelled,
+      cssHref: options.absolutePaths ? "/assets/main.css" : "assets/main.css",
       runScripts: false, // scripts referenced below as files
     });
     const doc = html.replace(
       "</body>",
-      `${globalAndPageScripts(project, page.id)}\n</body>`,
+      `${globalAndPageScripts(project, page.id, options.absolutePaths)}\n</body>`,
     );
     let fileName = isHome && !pages.some((p) => p.fileName === "index.html" && p.id !== page.id) ? "index.html" : page.fileName;
     if (usedFileNames.has(fileName)) {
@@ -193,6 +240,20 @@ export async function exportProject(
     files.push({ path: `assets/${name}`, data_base64: base64FromDataUrl(dataUrl) });
   }
 
+  // 5b. sitemap.xml + robots.txt when a website URL is configured.
+  const siteUrl = options.websiteUrl.trim().replace(/\/+$/, "");
+  if (siteUrl !== "" && /^https?:\/\//.test(siteUrl)) {
+    const base = new URL(siteUrl).origin + new URL(siteUrl).pathname.replace(/\/$/, "");
+    const urls = pages.map((p) => {
+      const isHome = p.id === project.homepageId;
+      return `  <url>\n    <loc>${escapeXml(`${base}/${isHome ? "" : p.fileName}`)}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`;
+    });
+    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+    files.push({ path: "sitemap.xml", data_base64: base64FromDataUrl(bytesToBase64(sitemap)) });
+    const robots = `User-agent: *\nAllow: /\nSitemap: ${escapeXml(`${base}/sitemap.xml`)}\n`;
+    files.push({ path: "robots.txt", data_base64: base64FromDataUrl(bytesToBase64(robots)) });
+  }
+
   // 6. Write + verify.
   const result = await deps.writeFiles(options.destDir, files);
   const listing = await deps.listDir(options.destDir).catch(() => []);
@@ -209,10 +270,11 @@ export async function exportProject(
 }
 
 /** Global JS as an external file + page JS inline at the end of body. */
-function globalAndPageScripts(project: Project, pageId: string): string {
+function globalAndPageScripts(project: Project, pageId: string, absolute = false): string {
   const parts: string[] = [];
+  const appJs = absolute ? "/assets/app.js" : "assets/app.js";
   if (project.globalJs.trim()) {
-    parts.push(`<script src="assets/app.js" defer></script>`);
+    parts.push(`<script src="${appJs}" defer></script>`);
   }
   const page = project.pages.find((p) => p.id === pageId);
   if (page?.js.trim()) {

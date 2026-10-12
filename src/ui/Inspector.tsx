@@ -494,7 +494,9 @@ function scaleOptionsFor(spec: UtilitySpec, themeColorNames: string[]): { value:
   if (themeColorNames.length > 0 && spec.scale === "color") {
     for (const n of themeColorNames) out.push({ value: n, label: n });
   }
-  return out;
+  // Dedupe (keywords and scales can overlap for sizing specs).
+  const seen = new Set<string>();
+  return out.filter((o) => (seen.has(o.value) ? false : (seen.add(o.value), true)));
 }
 
 // ---------------------------------------------------------------------------

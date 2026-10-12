@@ -62,3 +62,58 @@ test("app shell renders and the welcome screen works", async ({ page }) => {
   );
   expect(realErrors).toEqual([]);
 });
+
+test("M7 features render: files panel, command palette, issues dialog, preview toggle", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("M7 Site");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+
+  // --- Files panel (project browser) ---
+  await page.getByRole("tab", { name: "Files" }).click();
+  await expect(page.locator(".tw-files-section").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pages" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Assets" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Components" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /No issues found|errors/ })).toBeVisible();
+
+  // --- Command palette (Cmd+K) ---
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.locator(".tw-palette");
+  await expect(palette).toBeVisible();
+  await palette.locator("input").fill("hero");
+  const firstItem = palette.locator(".tw-palette-item").first();
+  await expect(firstItem).toContainText(/Hero/i);
+  await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
+  // The hero was inserted.
+  await page.waitForFunction(
+    () => {
+      const f = document.querySelector("iframe.tw-canvas-frame");
+      return !!f && (f.getAttribute("srcdoc") ?? "").includes("Build websites visually");
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
+
+  // --- Issues dialog ---
+  await page.locator(".tw-files-issues").click();
+  await expect(page.locator(".tw-modal[aria-label='Check for issues']")).toBeVisible();
+  await page.locator(".tw-modal[aria-label='Check for issues']").getByRole("button", { name: "Close" }).last().click();
+
+  // --- Preview mode toggle ---
+  const previewBtn = page.getByRole("button", { name: /^Preview/ });
+  await previewBtn.click();
+  await expect(page.getByRole("button", { name: "Previewing" })).toBeVisible();
+  await page.getByRole("button", { name: "Previewing" }).click();
+  await expect(page.getByRole("button", { name: /^Preview/ })).toBeVisible();
+
+  const realErrors = errors.filter(
+    (e) => !e.includes("__TAURI") && !e.includes("transformCallback"),
+  );
+  expect(realErrors).toEqual([]);
+});

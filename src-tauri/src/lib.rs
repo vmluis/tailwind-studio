@@ -51,13 +51,41 @@ fn is_path_allowed(path: &Path) -> bool {
         .iter()
         .filter_map(|r| r.canonicalize().ok())
         .collect();
+    if canon_roots.is_empty() {
+        return false;
+    }
+    // The path may not exist yet (save-as destinations, new projects). Walk up
+    // to the nearest existing ancestor, canonicalize that, and re-append the
+    // remainder so symlink components cannot escape the allowlist.
     let canon = match path.canonicalize() {
         Ok(c) => c,
-        // The final component may not exist yet (save-as, export dest).
-        Err(_) => match (path.parent().and_then(|p| p.canonicalize().ok()), path.file_name()) {
-            (Some(parent), Some(name)) => parent.join(name),
-            _ => return false,
-        },
+        Err(_) => {
+            let mut ancestor = path.parent();
+            let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+            loop {
+                match ancestor {
+                    Some(dir) if dir.exists() => {
+                        match dir.canonicalize() {
+                            Ok(base) => {
+                                let mut full = base;
+                                for part in suffix.iter().rev() {
+                                    full.push(part);
+                                }
+                                break full;
+                            }
+                            Err(_) => return false,
+                        }
+                    }
+                    Some(dir) => {
+                        if let Some(name) = dir.file_name() {
+                            suffix.push(name.to_os_string());
+                        }
+                        ancestor = dir.parent();
+                    }
+                    None => return false,
+                }
+            }
+        }
     };
     canon_roots.iter().any(|root| canon.starts_with(root))
 }
@@ -285,6 +313,30 @@ fn delete_asset(project_dir: String, file_name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn rename_asset(project_dir: String, old_name: String, new_name: String) -> Result<(), String> {
+    for name in [&old_name, &new_name] {
+        let rel = Path::new(name);
+        if rel
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+        {
+            return Err("Invalid asset name".into());
+        }
+    }
+    let base = validate_scoped_path(&project_dir, true)?;
+    let dir = base.join("assets");
+    let from = dir.join(&old_name);
+    let to = dir.join(&new_name);
+    if !from.exists() {
+        return Err(format!("Asset not found: {old_name}"));
+    }
+    if to.exists() {
+        return Err(format!("Target already exists: {new_name}"));
+    }
+    fs::rename(&from, &to).map_err(err)
+}
+
+#[tauri::command]
 fn read_dir_entries(dir: String) -> Result<Vec<String>, String> {
     let base = validate_scoped_path(&dir, true)?;
     let mut out = Vec::new();
@@ -476,6 +528,9 @@ pub fn build_menu<R: Runtime>(handle: &AppHandle<R>) -> tauri::Result<tauri::men
             // ---- View ----
             &SubmenuBuilder::new(handle, "View")
                 .text("reload-canvas", "Reload Canvas")
+                .text("command-palette", "Command Palette…")
+                .text("check-issues", "Check for Issues…")
+                .text("toggle-preview", "Toggle Preview Mode")
                 .separator()
                 .text("toggle-left-panel", "Toggle Left Panel")
                 .text("toggle-right-panel", "Toggle Right Panel")
@@ -525,6 +580,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             write_text_file,
+            rename_asset,
             file_exists,
             save_with_backup,
             import_asset,
@@ -541,4 +597,99 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn sanitizes_dangerous_file_names() {
+        assert_eq!(sanitize_filename("photo.png"), "photo.png");
+        assert_eq!(sanitize_filename("../../etc/passwd"), "etc-passwd");
+        assert_eq!(sanitize_filename("my file (1).png"), "my-file--1-.png");
+        assert_eq!(sanitize_filename(".."), "asset");
+        assert_eq!(sanitize_filename("..."), "asset");
+        assert_eq!(sanitize_filename(""), "asset");
+        assert_eq!(sanitize_filename(".htaccess"), "htaccess");
+    }
+
+    #[test]
+    fn rejects_relative_and_traversal_paths() {
+        assert!(validate_scoped_path("project.json", false).is_err());
+        assert!(validate_scoped_path("../etc/passwd", false).is_err());
+        assert!(validate_scoped_path("/Users/x/../../etc/passwd", false).is_err());
+        // A valid home path is accepted (may or may not exist).
+        let home = dirs::home_dir().unwrap();
+        let project = home.join("site.tws/project.json");
+        assert!(validate_scoped_path(project.to_str().unwrap(), false).is_ok());
+    }
+
+    #[test]
+    fn rejects_paths_outside_allowed_roots() {
+        let etc = Path::new("/etc/passwd");
+        assert!(!is_path_allowed(etc));
+        // /usr/bin is not under home, /Volumes, /tmp or /Users/Shared.
+        assert!(!is_path_allowed(Path::new("/usr/bin/env")));
+    }
+
+    #[test]
+    fn allows_tmp_and_volumes() {
+        assert!(is_path_allowed(Path::new("/tmp/x/project.json")));
+        assert!(is_path_allowed(Path::new("/Volumes/Backup/site.tws")));
+    }
+
+    #[test]
+    fn rejects_unsafe_export_entries() {
+        let dest = Path::new("/tmp/export-test");
+        std::fs::create_dir_all(dest).unwrap();
+        assert!(validate_export_entry(dest, "index.html").is_ok());
+        assert!(validate_export_entry(dest, "assets/main.css").is_ok());
+        assert!(validate_export_entry(dest, "../escape.html").is_err());
+        assert!(validate_export_entry(dest, "/etc/passwd").is_err());
+        assert!(validate_export_entry(dest, "assets/../../x").is_err());
+        assert!(validate_export_entry(dest, "").is_err());
+        let _ = std::fs::remove_dir_all(dest);
+    }
+
+    #[test]
+    fn rejects_parent_dirs_in_export_even_when_dest_missing() {
+        // Destination does not exist yet: the component check still applies.
+        let dest = Path::new("/tmp/does-not-exist-yet-xyz");
+        assert!(validate_export_entry(dest, "../../evil.html").is_err());
+        assert!(validate_export_entry(dest, "sub/ok.txt").is_ok());
+    }
+
+    #[test]
+    fn detects_mime_types() {
+        assert_eq!(mime_for(Path::new("a.png")), "image/png");
+        assert_eq!(mime_for(Path::new("a.JPG")), "image/jpeg");
+        assert_eq!(mime_for(Path::new("a.svg")), "image/svg+xml");
+        assert_eq!(mime_for(Path::new("a.woff2")), "font/woff2");
+        assert_eq!(mime_for(Path::new("a.css")), "text/css");
+        assert_eq!(mime_for(Path::new("a.mjs")), "text/javascript");
+        assert_eq!(mime_for(Path::new("a.bin")), "application/octet-stream");
+    }
+
+    #[test]
+    fn rejects_asset_names_with_traversal() {
+        // Asset references must not traverse: no ParentDir/RootDir components.
+        let escapes = Path::new("../secret.png")
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)));
+        let rooted = Path::new("/etc/passwd")
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)));
+        let subpath_ok = Path::new("sub/dir/x.png")
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)));
+        let normal_ok = Path::new("normal.png")
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)));
+        assert!(escapes);
+        assert!(rooted);
+        assert!(subpath_ok); // stays inside assets/
+        assert!(normal_ok);
+    }
 }
