@@ -10,7 +10,7 @@
  * re-render happens on structural changes only.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useStore } from "../state/store";
 import { canvasEditorScript } from "../core/canvasScript";
 import { buildDocument, collectInlineCss } from "../core/buildDoc";
@@ -158,6 +158,20 @@ export function Canvas() {
     if (iframe) iframe.srcdoc = doc;
     lastStructure.current = structureSignature(activePage.root);
   }, [editorScript, structureSignature]);
+
+  // Full re-render when the structure changes; property-only changes are
+  // patched incrementally by the bodyHtml effect below.
+  useLayoutEffect(() => {
+    if (!page || !project) {
+      lastStructure.current = "";
+      return;
+    }
+    const signature = structureSignature(page.root);
+    if (signature !== lastStructure.current || !readyRef.current) {
+      fullRender();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, project, structureSignature, fullRender]);
 
   // Preview mode changes the iframe document (scripts + interact) → re-render.
   useEffect(() => {
@@ -485,23 +499,24 @@ export function Canvas() {
             // srcdoc is set imperatively; nothing to do on load.
           }}
         />
-        {/* hover outline */}
-        {hoverRect ? (
+        {/* hover outline (design mode only) */}
+        {hoverRect && !previewMode ? (
           <div
             className="tw-canvas-outline tw-canvas-outline-hover"
             style={{ top: hoverRect.top, left: hoverRect.left, width: hoverRect.width, height: hoverRect.height }}
           />
         ) : null}
-        {/* selection outlines */}
-        {Object.entries(selectedRects).map(([id, rect]) => (
+        {/* selection outlines (design mode only) */}
+        {!previewMode &&
+          Object.entries(selectedRects).map(([id, rect]) => (
           <div
             key={id}
             className="tw-canvas-outline tw-canvas-outline-selected"
             style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
           >
-            <span className="tw-canvas-outline-label">{selectedLabel(id)}</span>
-          </div>
-        ))}
+              <span className="tw-canvas-outline-label">{selectedLabel(id)}</span>
+            </div>
+          ))}
         {/* resize handle */}
         {resizeRect && resizeTarget && !drag ? (
           <>

@@ -2,6 +2,20 @@
 
 All commands executed on macOS 27.0.1 (arm64), Node 22.17.1, Rust 1.99.0.
 
+## 2026-10-13 — Preview mode broken (user-reported; 3 symptoms)
+
+Symptoms: preview button not working, selection still active in preview, no
+live reload on edits. Root cause: a regression from the previous cleanup — the
+canvas structure-render effect was accidentally deleted, so the iframe never
+received a document at all (nothing to preview, nothing to update). Restored
+the effect; additionally:
+- selection overlays now hidden in preview mode;
+- verified in the packaged app via the stderr harness: preview toggle rebuilds
+  the document with page JS (blob URL), and the selection probe shows design
+  mode selecting (0→1) while preview mode does not (stays 1);
+- permanent regression `e2e/preview.spec.ts` covers the toggle, selection
+  gating, overlay hiding and live DOM updates in Chromium + WebKit.
+
 ## 2026-10-13 — Outline tab + outline selection (user-reported)
 
 Root cause: **CSS class collision** — `.tw-outline` was used both for the
