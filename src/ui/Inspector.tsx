@@ -409,10 +409,6 @@ const SIDE_LABELS: Record<string, string> = {
   tr: "Top-right",
   br: "Bottom-right",
   bl: "Bottom-left",
-  line: "Underline",
-  overline: "Overline",
-  through: "Line-through",
-  none: "None",
 };
 
 function SpecControl({
