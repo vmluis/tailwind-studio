@@ -80,6 +80,7 @@ export function Canvas() {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const lastStructure = useRef<string>("");
+  const lastCss = useRef<string>("");
   const readyRef = useRef(false);
   const bodyHtml = useCanvasBody();
 
@@ -160,6 +161,7 @@ export function Canvas() {
     if (!activePage || !state.project) return;
     const html = serializeBodyContent(activePage.root, { includeIds: true });
     const inlined = inlineAssetUrls(html, state.project, state.projectDir);
+    void 0;
     // Preview mode runs page JS through a blob: URL (CSP script-src blob:).
     let jsBlobUrl: string | undefined;
     const combinedJs = [state.project.globalJs, activePage.js].filter((s) => s.trim().length > 0).join("\n\n");
@@ -184,18 +186,22 @@ export function Canvas() {
   }, [editorScript, structureSignature]);
 
   // Full re-render when the structure changes; property-only changes are
-  // patched incrementally by the bodyHtml effect below.
+  // patched incrementally by the bodyHtml effect below. The injected CSS
+  // (global + page styles, e.g. animation keyframes) also triggers a render.
+  const inlineCss = page && project ? collectInlineCss(project, page) : "";
   useLayoutEffect(() => {
     if (!page || !project) {
       lastStructure.current = "";
+      lastCss.current = "";
       return;
     }
     const signature = structureSignature(page.root);
-    if (signature !== lastStructure.current || !readyRef.current) {
+    if (signature !== lastStructure.current || !readyRef.current || inlineCss !== lastCss.current) {
+      lastCss.current = inlineCss;
       fullRender();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, project, structureSignature, fullRender]);
+  }, [page, project, inlineCss, structureSignature, fullRender]);
 
   // Preview mode changes the iframe document (scripts + interact) → re-render.
   useEffect(() => {

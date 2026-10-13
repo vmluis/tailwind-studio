@@ -153,7 +153,9 @@ assets. Serve the folder with any static host.
 
 - **Tokens tab** (right panel): manage colors, spacing, fonts and CSS
   variables; every token becomes a usable utility (e.g. `p-gutter`,
-  `bg-ocean`, `text-(--shadow-card)`).
+  `bg-ocean`, `text-(--shadow-card)`). Colors (and color CSS variables) use a
+  full color picker — native color well, hex field, presets and the Tailwind
+  palette; spacing uses a number + unit picker.
 - **Browse Google Fonts** (Tokens tab or Settings → Fonts): search 70 popular
   families with live previews; add a font or a matching `font-*` token.
 

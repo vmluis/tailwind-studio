@@ -14,6 +14,7 @@ import {
   type AnimationConfig,
 } from "../core/animations";
 import { Field, IconButton, NumberInput, Section, Select, TextInput } from "./controls";
+import { ColorPicker, SpacingPicker } from "./ColorPicker";
 import { EmptyState } from "./controls";
 import { Icons } from "./icons";
 
@@ -201,9 +202,12 @@ export function TokensPanel() {
       <Section title={`Colors (${s.themeColors.length})`}>
         {s.themeColors.map((c) => (
           <div className="tw-row" key={c.name}>
-            <span className="tw-swatch is-static" style={{ background: c.value }} />
             <code className="tw-badge">{c.name}</code>
-            <TextInput value={c.value} onChange={(v) => useStore.getState().addThemeColor(c.name, v)} />
+            <ColorPicker
+              value={c.value}
+              onChange={(v) => useStore.getState().addThemeColor(c.name, v)}
+              title={`Edit ${c.name}`}
+            />
             <IconButton title="Remove" onClick={() => useStore.getState().removeThemeColor(c.name)}>
               <Icons.Trash />
             </IconButton>
@@ -211,7 +215,7 @@ export function TokensPanel() {
         ))}
         <div className="tw-row">
           <TextInput value={colorName} placeholder="brand-500" onChange={setColorName} />
-          <TextInput value={colorValue} onChange={setColorValue} />
+          <ColorPicker value={colorValue} onChange={setColorValue} title="Pick a color" />
           <button
             className="tw-button"
             onClick={() => {
@@ -231,7 +235,7 @@ export function TokensPanel() {
         {s.themeSpacing.map((t) => (
           <div className="tw-row" key={t.name}>
             <code className="tw-badge">{t.name}</code>
-            <TextInput value={t.value} onChange={(v) => useStore.getState().addSpacingToken(t.name, v)} />
+            <SpacingPicker value={t.value} onChange={(v) => useStore.getState().addSpacingToken(t.name, v)} />
             <IconButton title="Remove" onClick={() => useStore.getState().removeSpacingToken(t.name)}>
               <Icons.Trash />
             </IconButton>
@@ -239,7 +243,7 @@ export function TokensPanel() {
         ))}
         <div className="tw-row">
           <TextInput value={spaceName} placeholder="gutter" onChange={setSpaceName} />
-          <TextInput value={spaceValue} onChange={setSpaceValue} />
+          <SpacingPicker value={spaceValue} onChange={setSpaceValue} />
           <button
             className="tw-button"
             onClick={() => {
@@ -291,7 +295,11 @@ export function TokensPanel() {
         {s.themeVars.map((v) => (
           <div className="tw-row" key={v.name}>
             <code className="tw-badge">--{v.name}</code>
-            <TextInput value={v.value} onChange={(val) => useStore.getState().addVarToken(v.name, val)} />
+            {/^#[0-9a-fA-F]{3,8}$/.test(v.value) ? (
+              <ColorPicker value={v.value} onChange={(val) => useStore.getState().addVarToken(v.name, val)} title={`Edit --${v.name}`} />
+            ) : (
+              <TextInput value={v.value} onChange={(val) => useStore.getState().addVarToken(v.name, val)} />
+            )}
             <IconButton title="Remove" onClick={() => useStore.getState().removeVarToken(v.name)}>
               <Icons.Trash />
             </IconButton>
