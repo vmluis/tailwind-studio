@@ -152,3 +152,37 @@ test("outline twisty expands and collapses subtrees", async ({ page }) => {
   await page.waitForTimeout(400);
   await expect(rows).toHaveCount(total);
 });
+
+test("outline create-component button turns the selection into a reusable component", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("Outline Component");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+
+  // Sin nada seleccionado el botón está deshabilitado (no es un control muerto).
+  await page.getByRole("tab", { name: "Outline" }).click();
+  const createButton = page.getByRole("button", {
+    name: "Create a reusable component from the selected element",
+  });
+  await expect(createButton).toBeDisabled();
+
+  // Insertar el héroe (queda seleccionado) y volver al outline.
+  await page.getByRole("tab", { name: "Components" }).click();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+  await page.getByRole("tab", { name: "Outline" }).click();
+  await page.waitForTimeout(500);
+
+  // Con selección el botón se habilita; lo usamos sobre la sección del héroe.
+  const sectionRow = page.locator('.tw-outline-row:has(.tw-outline-tag:text-is("section"))').first();
+  await sectionRow.click();
+  await expect(createButton).toBeEnabled();
+  page.on("dialog", (d) => d.accept("Hero Block"));
+  await createButton.click();
+
+  // El store confirma y el componente aparece en la pestaña Archivos.
+  await expect(page.getByRole("status")).toContainText("created");
+  await page.getByRole("tab", { name: "Files" }).click();
+  await expect(page.locator(".tw-files-name", { hasText: "Hero Block" }).first()).toBeVisible();
+});

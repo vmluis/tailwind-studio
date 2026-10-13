@@ -175,6 +175,7 @@ function LibraryGroup({ title, children }: { title: string; children: React.Reac
 function Outline() {
   const page = useStore((s) => s.activePage());
   const selectedIds = useStore((s) => s.selectedIds);
+  const selectedNode = useStore((s) => s.selectedNode());
   const query = useStore((s) => s.outlineQuery);
   const outlineDrag = useLibraryDrag();
 
@@ -182,6 +183,21 @@ function Outline() {
 
   const q = query.trim().toLowerCase();
   const matches = (name: string) => q === "" || name.toLowerCase().includes(q);
+
+  // El botón solo tiene sentido con un elemento seleccionado: el store también
+  // acepta selección múltiple (la envuelve en un <div> como raíz de instancia).
+  const canCreateComponent =
+    selectedIds.length > 0 && !!selectedNode && isElementNode(selectedNode);
+  const createComponent = (): void => {
+    if (!canCreateComponent) return;
+    // Nombre por defecto: la etiqueta visible del elemento (o su etiqueta
+    // HTML), igual que la paleta de comandos, para no obligar a teclear.
+    const fallback = selectedNode?.label ?? selectedNode?.tag ?? "My Component";
+    const name = window.prompt("Component name:", fallback);
+    if (name && name.trim()) {
+      useStore.getState().createComponentFromSelection(name.trim());
+    }
+  };
 
   return (
     <div className="tw-outline">
@@ -195,6 +211,13 @@ function Outline() {
           onKeyDown={(e) => e.stopPropagation()}
           aria-label="Search elements"
         />
+        <IconButton
+          title="Create a reusable component from the selected element"
+          onClick={createComponent}
+          disabled={!canCreateComponent}
+        >
+          <Icons.Plus />
+        </IconButton>
       </div>
       <OutlineTree node={page.root} depth={0} selectedIds={selectedIds} matches={matches} parentId={null} />
       <OutlineDragLayer active={outlineDrag?.kind === "outline"} sourceId={outlineDrag?.componentId ?? null} />

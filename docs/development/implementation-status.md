@@ -120,3 +120,7 @@ Registro completo de incidencias en `docs/development/audit-log.md`.
   nombres legítimos con `..` interno; exportación blindada contra symlinks.
 - **App**: Cerrar con cambios sin guardar pide confirmación; sin fuga de blob
   URLs en el lienzo.
+- **Outline**: botón «+» junto al buscador para crear un componente reutilizable
+  con la selección actual (deshabilitado sin selección; nombre por defecto =
+  etiqueta del elemento; confirmación por `prompt` como la paleta de comandos).
+  Cubierto por e2e (8/8 en `e2e/outline.spec.ts`).

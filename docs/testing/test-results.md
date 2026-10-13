@@ -269,3 +269,9 @@ Verificaciones específicas de las correcciones:
 - Verificación visual no posible en esta sesión (headless): cubierta por los e2e
   de app-ui en navegador. Pendiente para QA en sesión GUI: los flujos de la
   sección "Requires manual run".
+
+### Botón «crear componente» en el outline (rama `auditoria-correccion-integral`)
+**PASS** — nuevo test e2e en `e2e/outline.spec.ts` (8/8 en chromium + webkit):
+el botón aparece deshabilitado sin selección, se habilita con la fila del
+outline seleccionada, crea la definición con el nombre del diálogo y la
+muestra en la pestaña Archivos. 160 unitarias + typecheck siguen en verde.
