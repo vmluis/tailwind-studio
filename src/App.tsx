@@ -316,6 +316,16 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
+  // Live reload: rebuild the browser preview shortly after edits.
+  const previewActive = useStore((s) => s.previewActive);
+  useEffect(() => {
+    if (!previewActive) return;
+    const id = setTimeout(() => {
+      void useStore.getState().rebuildPreview();
+    }, 500);
+    return () => clearTimeout(id);
+  }, [previewActive, useStore((s) => s.project), useStore((s) => s.activePageId)]);
+
   // Warn before closing with unsaved changes (webview beforeunload is not
   // available in Tauri; the macOS close menu still works, autosave covers it).
   useEffect(() => {

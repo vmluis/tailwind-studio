@@ -475,6 +475,9 @@ use std::sync::Mutex;
 
 static PREVIEW_STOP: Mutex<Option<HashMap<u16, std::sync::Arc<AtomicBool>>>> = Mutex::new(None);
 
+/// Bumped whenever preview files are rebuilt; the live-reload script polls it.
+static PREVIEW_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 fn mime_for_preview(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "html" | "htm" => "text/html; charset=utf-8",
@@ -495,6 +498,12 @@ fn mime_for_preview(path: &Path) -> &'static str {
         "txt" | "xml" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
+}
+
+/// Increments the preview version so live-reload clients refresh.
+#[tauri::command]
+fn bump_preview_version() -> u64 {
+    PREVIEW_VERSION.fetch_add(1, Ordering::SeqCst) + 1
 }
 
 /// Starts a static file server for the preview directory on the given port.
@@ -592,6 +601,15 @@ fn percent_decode(input: &str) -> String {
 
 fn serve_request(request: tiny_http::Request, root: &Path) {
     let url = request.url().to_string();
+    // Live-reload version endpoint.
+    if url.split(['?', '#']).next().unwrap_or("/") == "/__version" {
+        let version = PREVIEW_VERSION.load(Ordering::SeqCst);
+        let response = tiny_http::Response::from_data(version.to_string())
+            .with_header(tiny_http::Header::from_bytes(&b"Content-Type"[..], b"text/plain").unwrap())
+            .with_header(tiny_http::Header::from_bytes(&b"Cache-Control"[..], b"no-store").unwrap());
+        let _ = request.respond(response);
+        return;
+    }
     let resolved = resolve_preview_path(root, &url);
     let response = match resolved {
         Some(path) => match fs::read(&path) {
@@ -655,6 +673,12 @@ mod preview_tests {
     }
 
     #[test]
+    fn bumps_the_preview_version() {
+        let first = bump_preview_version();
+        let second = bump_preview_version();
+        assert_eq!(second, first + 1);
+    }
+
     fn serves_known_mime_types() {
         assert_eq!(mime_for_preview(Path::new("a.html")), "text/html; charset=utf-8");
         assert_eq!(mime_for_preview(Path::new("a.css")), "text/css; charset=utf-8");
@@ -947,6 +971,7 @@ pub fn run() {
             read_text_file,
             write_text_file,
             optimize_asset,
+            bump_preview_version,
             start_preview_server,
             stop_preview_server,
             rename_asset,

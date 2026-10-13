@@ -15,6 +15,21 @@ import { serializeBodyContent } from "./serialize";
 import { walkTree, type EditorNode, type Project } from "./types";
 import { compileTailwindCss } from "./compile";
 import { SCROLL_ANIMATION_SCRIPT } from "./animations";
+
+/** Polls the preview server's version endpoint and reloads when it changes. */
+export const LIVE_RELOAD_SCRIPT = `(function () {
+  var last = null;
+  function check() {
+    fetch('/__version', { cache: 'no-store' })
+      .then(function (r) { return r.text(); })
+      .then(function (v) {
+        if (last === null) { last = v; return; }
+        if (v !== last) { location.reload(); }
+      })
+      .catch(function () { /* server restarting */ });
+  }
+  setInterval(check, 700);
+})();`;
 import { isElementNode } from "./types";
 
 /** True when any element in the tree carries a scroll animation attribute. */
@@ -39,6 +54,8 @@ export interface ExportOptions {
   absolutePaths: boolean;
   /** Base URL used for sitemap.xml and robots.txt generation. */
   websiteUrl: string;
+  /** Inject the live-reload script (preview builds only). */
+  liveReload?: boolean;
 }
 
 export interface ExportReport {
@@ -225,9 +242,12 @@ export async function exportProject(
     const scrollScript = hasScrollAnimation(page.root)
       ? '<script src="assets/scroll-animations.js" defer></script>'
       : "";
+    const reloadScript = options.liveReload
+      ? '<script src="assets/live-reload.js" defer></script>'
+      : "";
     const doc = html.replace(
       "</body>",
-      `${globalAndPageScripts(project, page.id, options.absolutePaths)}\n${scrollScript}\n</body>`,
+      `${globalAndPageScripts(project, page.id, options.absolutePaths)}\n${scrollScript}\n${reloadScript}\n</body>`,
     );
     let fileName = isHome && !pages.some((p) => p.fileName === "index.html" && p.id !== page.id) ? "index.html" : page.fileName;
     if (usedFileNames.has(fileName)) {
@@ -274,6 +294,14 @@ export async function exportProject(
     files.push({ path: "sitemap.xml", data_base64: base64FromDataUrl(bytesToBase64(sitemap)) });
     const robots = `User-agent: *\nAllow: /\nSitemap: ${escapeXml(`${base}/sitemap.xml`)}\n`;
     files.push({ path: "robots.txt", data_base64: base64FromDataUrl(bytesToBase64(robots)) });
+  }
+
+  // 5c. The live-reload client script (preview builds only).
+  if (options.liveReload) {
+    files.push({
+      path: "assets/live-reload.js",
+      data_base64: base64FromDataUrl(bytesToBase64(LIVE_RELOAD_SCRIPT)),
+    });
   }
 
   // 6. Write + verify.

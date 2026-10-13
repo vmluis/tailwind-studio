@@ -119,6 +119,8 @@ interface UiState {
   lastExport: ExportReport | null;
   /** Asset awaiting optimization (opens the dialog). */
   optimizeTarget: string | null;
+  /** True while the browser preview server is running (enables live reload). */
+  previewActive: boolean;
 }
 
 const DEFAULT_UI: UiState = {
@@ -157,6 +159,7 @@ const DEFAULT_UI: UiState = {
   },
   lastExport: null,
   optimizeTarget: null,
+  previewActive: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -322,6 +325,8 @@ export interface AppState extends UiState {
   startBrowserPreview: () => Promise<void>;
   /** Stops the preview server. */
   stopBrowserPreview: () => Promise<void>;
+  /** Rebuilds the preview output (used by live reload). */
+  rebuildPreview: () => Promise<void>;
   /** Exports the project as React components (JSX or TSX) + compiled CSS. */
   exportReactSite: (destDir: string, dialect: ReactDialect, opts?: { skipUnusedAssets?: boolean }) => Promise<{
     files: string[];
@@ -1834,6 +1839,30 @@ export const useStore = create<AppState>((set, get) => {
       return report;
     },
 
+    rebuildPreview: async () => {
+      const { project, projectDir } = get();
+      if (!project || !projectDir || !get().previewActive) return;
+      try {
+        await exportProject(project, projectDir, {
+          destDir: `${projectDir}/.preview`,
+          minifyCss: false,
+          minifyHtml: false,
+          skipUnusedAssets: false,
+          exportLabels: false,
+          absolutePaths: false,
+          websiteUrl: "",
+          liveReload: true,
+        }, {
+          readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
+          writeFiles: exportInvoke.writeFiles,
+          listDir: exportInvoke.listDir,
+        });
+        await invoke("bump_preview_version");
+      } catch {
+        // Live reload is best-effort; never disturb editing.
+      }
+    },
+
     startBrowserPreview: async () => {
       const { project, projectDir } = get();
       if (!project || !projectDir) {
@@ -1842,6 +1871,8 @@ export const useStore = create<AppState>((set, get) => {
       }
       const previewDir = `${projectDir}/.preview`;
       try {
+        set({ previewActive: false });
+        await get().stopBrowserPreview(); // free the port if already serving
         get().setStatus("Building preview…", "info");
         await exportProject(project, projectDir, {
           destDir: previewDir,
@@ -1851,22 +1882,25 @@ export const useStore = create<AppState>((set, get) => {
           exportLabels: false,
           absolutePaths: false,
           websiteUrl: "",
+          liveReload: true,
         }, {
           readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
           writeFiles: exportInvoke.writeFiles,
           listDir: exportInvoke.listDir,
         });
-        await get().stopBrowserPreview(); // free the port if already serving
         await invoke("start_preview_server", { dir: previewDir, port: PREVIEW_PORT });
+        set({ previewActive: true });
         const { openUrl } = await import("@tauri-apps/plugin-opener");
         await openUrl(`http://127.0.0.1:${PREVIEW_PORT}/`);
-        get().setStatus(`Preview running at http://127.0.0.1:${PREVIEW_PORT}/`, "success");
+        get().setStatus(`Preview live at http://127.0.0.1:${PREVIEW_PORT}/ — edits reload automatically`, "success");
       } catch (err) {
+        set({ previewActive: false });
         get().setStatus(`Preview failed: ${err instanceof Error ? err.message : String(err)}`, "error");
       }
     },
 
     stopBrowserPreview: async () => {
+      set({ previewActive: false });
       await invoke("stop_preview_server", { port: PREVIEW_PORT }).catch(() => {});
     },
 

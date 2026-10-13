@@ -52,9 +52,10 @@ alternative for each. Nothing here is hidden behind the UI.
 14. **No export scripts / custom export selection / sitemap / asset URL
     versioning / absolute paths.** The output is a standard static site, so
     standard post-processing tools apply.
-15. **Live browser preview** serves a built snapshot (no auto-reload on save
-    yet — click "Open in browser" again to refresh). WebSocket live-reload and
-    a framework dev server are not part of the static pipeline.
+15. **Live browser preview** now auto-reloads: previews rebuild ~500ms after
+    an edit and the page reloads (full refresh, not HMR). CSS-hot-swap without
+    a page refresh and a framework dev server are not part of the static
+    pipeline.
 
 ## Testing
 

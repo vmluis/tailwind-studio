@@ -16,6 +16,7 @@ export function Toolbar() {
   const previewDark = useStore((s) => s.previewDark);
   const previewMode = useStore((s) => s.previewMode);
   const canvasBoxModel = useStore((s) => s.canvasBoxModel);
+  const previewActive = useStore((s) => s.previewActive);
   const issueBadge = useMemo(
     () => (project ? summarize(checkProject(project)) : null),
     [project],
@@ -87,11 +88,24 @@ export function Toolbar() {
         className="tw-button"
         onClick={() => void useStore.getState().startBrowserPreview()}
         disabled={!project}
-        title="Build the project, serve it locally and open it in your default browser"
+        title={
+          previewActive
+            ? "Preview is live — edits reload automatically. Click to reopen the browser."
+            : "Build the project, serve it locally and open it in your default browser"
+        }
       >
         <Icons.Desktop />
-        Open in browser
+        {previewActive ? "Preview live" : "Open in browser"}
       </button>
+      {previewActive ? (
+        <button
+          className="tw-button tw-button-ghost"
+          onClick={() => void useStore.getState().stopBrowserPreview()}
+          title="Stop the preview server"
+        >
+          Stop
+        </button>
+      ) : null}
 
       <div className="tw-toolbar-sep" />
 

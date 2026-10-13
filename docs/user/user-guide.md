@@ -171,7 +171,9 @@ assets. Serve the folder with any static host.
 ## Preview & workspace
 
 - **Toolbar → Open in browser**: builds the project, serves it on
-  `http://127.0.0.1:41731/` and opens your default browser.
+  `http://127.0.0.1:41731/` and opens your default browser. While a preview is
+  running, edits rebuild and the browser **reloads automatically** (about half
+  a second after you stop changing things). "Stop" ends the preview server.
 - **⌘F**: find & replace across classes and attributes (per page or project).
 - **⌘/**: shortcuts cheat-sheet. **Components dialog** (Files tab → Components):
   export/import `.twcomp` component files.
