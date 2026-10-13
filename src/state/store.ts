@@ -1044,20 +1044,19 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     replayAnimation: (nodeId) => {
-      // Remove + re-apply the animate class so the CSS animation restarts.
+      // Re-trigger the animation: load/hover animations re-apply their
+      // animate-[…] class; scroll animations replay their data attribute.
       const page = get().activePage();
       if (!page) return;
       const node = findById(page.root, nodeId);
       if (!node || !isElementNode(node)) return;
-      const animate = node.classes.find((c) => {
-        const base = parseClass(c).base;
-        return base.startsWith("animate-[") || base === "animate-none";
-      });
-      if (!animate) {
+      const hasClass = node.classes.some((c) => parseClass(c).base.startsWith("animate-["));
+      const hasScroll = typeof node.attrs["data-tw-scroll-anim"] === "string";
+      if (!hasClass && !hasScroll) {
         get().setStatus("This element has no animation to replay.", "info");
         return;
       }
-      postCanvasCommand({ type: "replayAnimation", id: nodeId });
+      postCanvasCommand({ type: hasScroll ? "replayScrollAnimation" : "replayAnimation", id: nodeId });
     },
 
     addSpacingToken: (name, value) =>

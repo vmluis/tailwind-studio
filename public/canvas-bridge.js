@@ -253,6 +253,16 @@
         rect: { top: r.top, left: r.left, width: r.width, height: r.height } } });
     } else if (data.type === 'canvasDragCancel') {
       dragState = null;
+    } else if (data.type === 'replayScrollAnimation') {
+      var el5 = document.querySelector('[data-tw-id="' + data.id + '"]');
+      if (el5) {
+        var enc2 = el5.getAttribute('data-tw-scroll-anim');
+        if (enc2) {
+          el5.classList.remove('animate-[' + enc2 + ']');
+          void el5.offsetWidth;
+          el5.classList.add('animate-[' + enc2 + ']');
+        }
+      }
     } else if (data.type === 'replayAnimation') {
       var el = document.querySelector('[data-tw-id="' + data.id + '"]');
       if (el) {

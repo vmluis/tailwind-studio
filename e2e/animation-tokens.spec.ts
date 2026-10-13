@@ -348,3 +348,44 @@ test("on-scroll animation activates when scrolled into view", async ({ page }) =
   expect(res.before).not.toContain("animate-[");
   expect(res.after).toContain("animate-[slide-up_");
 });
+
+/**
+ * Replay must work for BOTH load/hover animations (animate-[…] class) and
+ * scroll animations (data-tw-scroll-anim) — the latter previously reported
+ * "no animation to replay" because replay only looked for the class.
+ */
+test("replay works for load and scroll animations", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw.app, .tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("Replay2");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+
+  const statusText = async (): Promise<string> =>
+    (await page.locator(".tw-statusbar").textContent()) ?? "";
+
+  // --- Load animation replay ---
+  await page.frameLocator("iframe.tw-canvas-frame").locator("h1").first().click({ force: true });
+  await page.getByRole("tab", { name: "Animation" }).click();
+  await page.getByRole("button", { name: "Fade In" }).click();
+  await page.getByRole("button", { name: "Apply animation" }).click();
+  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: "Replay" }).click();
+  await page.waitForTimeout(200);
+  const status = await statusText();
+  console.log("LOAD REPLAY STATUS:", status.slice(-80));
+  expect(status).not.toContain("no animation to replay");
+
+  // --- Scroll animation replay ---
+  await page.getByRole("button", { name: "Slide Up" }).click();
+  await page.locator(".tw-inspector").getByRole("combobox").last().selectOption("scroll");
+  await page.getByRole("button", { name: "Apply animation" }).click();
+  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: "Replay" }).click();
+  await page.waitForTimeout(200);
+  const status2 = await statusText();
+  console.log("SCROLL REPLAY STATUS:", status2.slice(-80));
+  expect(status2).not.toContain("no animation to replay");
+});
