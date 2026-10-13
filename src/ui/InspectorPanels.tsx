@@ -203,7 +203,7 @@ export function TokensPanel() {
         {s.themeColors.map((c) => (
           <div className="tw-row" key={c.name}>
             <code className="tw-badge">{c.name}</code>
-            <ColorPicker value={c.value} onChange={(v) => useStore.getState().addThemeColor(c.name, v)} />
+            <ColorPicker value={c.value} onChange={(v) => useStore.getState().addThemeColor(c.name, v)} collapsible />
             <IconButton title="Remove" onClick={() => useStore.getState().removeThemeColor(c.name)}>
               <Icons.Trash />
             </IconButton>
@@ -292,7 +292,7 @@ export function TokensPanel() {
           <div className="tw-row" key={v.name}>
             <code className="tw-badge">--{v.name}</code>
             {/^#[0-9a-fA-F]{3,8}$/.test(v.value) ? (
-              <ColorPicker value={v.value} onChange={(val) => useStore.getState().addVarToken(v.name, val)} />
+              <ColorPicker value={v.value} onChange={(val) => useStore.getState().addVarToken(v.name, val)} collapsible />
             ) : (
               <TextInput value={v.value} onChange={(val) => useStore.getState().addVarToken(v.name, val)} />
             )}

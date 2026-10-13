@@ -360,6 +360,25 @@ function SpecRow({
 
   const sides = spec.prefixMap ? Object.keys(spec.prefixMap) : null;
 
+  // Summary of the other sides that DO have values: a spacing row defaulting
+  // to "All sides" otherwise looks unsynced after a single-edge drag
+  // (e.g. `pb-22` from dragging the bottom handle).
+  const sideSummary = useMemo(() => {
+    if (!node || !isElementNode(node) || !sides || value !== null) return null;
+    const parts: string[] = [];
+    for (const s of sides) {
+      if (s === side) continue;
+      const r = readProperty(node.classes, spec, variants, s);
+      if (r.value !== null) parts.push(`${(SIDE_LABELS[s] ?? s).toLowerCase()} ${r.value}`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node, spec, variants, side, value, sides]);
+
+
+
+
+
   return (
     <div className="tw-spec-row">
       <div className="tw-spec-head">
@@ -373,6 +392,7 @@ function SpecRow({
         ) : null}
       </div>
       <SpecControl spec={spec} value={value} inherited={inherited} apply={apply} />
+      {sideSummary ? <span className="tw-spec-sidesummary">set: {sideSummary}</span> : null}
     </div>
   );
 }
@@ -462,7 +482,10 @@ function SpecControl({
         onChange={(v) => apply(v === "" ? null : v)}
         allowEmpty
         emptyLabel="Not set"
-        options={(spec.keywords ?? []).map((k) => ({ value: k.value, label: k.label ?? k.value }))}
+        options={withCurrentValue(
+          (spec.keywords ?? []).map((k) => ({ value: k.value, label: k.label ?? k.value })),
+          value,
+        )}
       />
     );
   }
@@ -477,7 +500,7 @@ function SpecControl({
           onChange={(v) => apply(v === "" ? null : v)}
           allowEmpty
           emptyLabel="Not set"
-          options={scaleOptions}
+          options={withCurrentValue(scaleOptions, value)}
         />
         <div className="tw-scale-custom">
           <NumberInput
@@ -498,6 +521,20 @@ function SpecControl({
   }
 
   return null;
+}
+
+/**
+ * Ensures the select can display the element's current value even when it is
+ * outside the preset scale (e.g. `pb-22` after dragging a spacing handle) —
+ * otherwise the dropdown shows empty and the edit looks unsynced.
+ */
+function withCurrentValue(
+  options: { value: string; label: string }[],
+  current: string | null,
+): { value: string; label: string }[] {
+  if (current === null || current === "") return options;
+  if (options.some((o) => o.value === current)) return options;
+  return [...options, { value: current, label: `${current} (custom)` }];
 }
 
 function scaleOptionsFor(spec: UtilitySpec, themeColorNames: string[]): { value: string; label: string }[] {

@@ -16,12 +16,12 @@ const PRESETS = [
 export function ColorPicker({
   value,
   onChange,
-  compact = false,
+  collapsible = false,
 }: {
   value: string;
   onChange: (value: string) => void;
-  /** Compact hides the palette grid until the swatch is clicked. */
-  compact?: boolean;
+  /** Collapsible hides the palette behind a toggle (saves column space). */
+  collapsible?: boolean;
 }) {
   const [showPalette, setShowPalette] = useState(false);
   const [hex, setHex] = useState(value);
@@ -50,19 +50,19 @@ export function ColorPicker({
           placeholder="#3b82f6"
           onKeyDown={(e) => e.stopPropagation()}
         />
-        {compact ? (
+        {collapsible ? (
           <button
             type="button"
             className={`tw-icon-button${showPalette ? " is-active" : ""}`}
             onClick={() => setShowPalette(!showPalette)}
             title={showPalette ? "Hide palette" : "Show palette"}
-            aria-label="Toggle palette"
+            aria-label={showPalette ? "Hide palette" : "Show palette"}
           >
             <Icons.Chevron open={showPalette} />
           </button>
         ) : null}
       </div>
-      {(!compact || showPalette) && (
+      {(!collapsible || showPalette) && (
         <div className="tw-cp-palette">
           {PRESETS.map((c) => (
             <button

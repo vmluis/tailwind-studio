@@ -798,6 +798,7 @@ button {
 
 .tw-variants-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
 }
 
@@ -2087,33 +2088,6 @@ button {
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
 }
 
-/* Outline reorder arrows — shown on hover or on the selected row. */
-.tw-outline-order {
-  display: none;
-  gap: 1px;
-  flex: none;
-}
-
-.tw-outline-row:hover .tw-outline-order,
-.tw-outline-node[data-selected="true"] .tw-outline-order,
-.tw-outline-order:focus-within {
-  display: inline-flex;
-}
-
-/* Keep the row layout stable: the arrows take the trailing space when shown. */
-.tw-outline-row:hover .tw-outline-order,
-.tw-outline-node[data-selected="true"] .tw-outline-order {
-  margin-left: auto;
-}
-
-.tw-outline-order .tw-icon-button {
-  width: 20px;
-  height: 20px;
-}
-
-.tw-outline-order .tw-icon-button:disabled {
-  opacity: 0.25;
-}
 
 /* Selection drag tag (canvas reorder handle). */
 .tw-sel-drag-tag {
@@ -2420,4 +2394,17 @@ button {
 .tw-sp-num {
   width: 64px;
   flex: none;
+}
+
+/* Per-side value summary under spacing rows */
+.tw-spec-sidesummary {
+  display: block;
+  font-size: 10px;
+  color: var(--color-chrome-500);
+  margin-top: 2px;
+}
+
+/* Outline row actions (reorder + duplicate + delete) — hover or selected */
+.tw-outline-node[data-selected="true"] .tw-outline-actions {
+  display: inline-flex;
 }

@@ -513,7 +513,7 @@ function OutlineTree({
           </span>
         ) : null}
         {parentId === null ? null : (
-          <span className="tw-outline-order">
+          <span className="tw-outline-actions">
             <IconButton
               title="Move up"
               disabled={siblingIndex <= 0}
@@ -528,10 +528,6 @@ function OutlineTree({
             >
               <Icons.ArrowDown />
             </IconButton>
-          </span>
-        )}
-        {parentId === null ? null : (
-          <span className="tw-outline-actions">
             <IconButton title="Duplicate" onClick={() => {
               useStore.getState().select([node.id]);
               useStore.getState().duplicateSelected();

@@ -44,3 +44,44 @@ test("spacing drag handle + box model overlay", async ({ page }) => {
   await page.waitForTimeout(500);
   console.log("BOX MODEL VISIBLE:", await page.locator(".tw-boxmodel-margin").count());
 });
+
+
+/**
+ * After dragging a spacing handle, the Design tab must show the value: the
+ * row's select includes out-of-scale values, and the other sides' values are
+ * summarized (a Padding row defaulting to "All sides" otherwise looks unsynced
+ * after a single-edge drag).
+ */
+test("spacing drag syncs to the design tab", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw.app, .tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("Sync");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+
+  // Select the h1, open the Design tab, check the padding value before.
+  await page.frameLocator("iframe.tw-canvas-frame").locator("h1").first().click({ force: true });
+  await page.getByRole("tab", { name: "Design" }).click();
+  const spacing = page.locator(".tw-section", { hasText: "Spacing" }).first();
+  await spacing.locator("summary").click();
+  const paddingRow = page.locator(".tw-spec-row", { hasText: "Padding" }).first();
+  const before = await paddingRow.locator("select").last().inputValue();
+  console.log("PADDING BEFORE:", JSON.stringify(before));
+
+  // Drag the bottom handle down.
+  const handle = page.locator(".tw-spacing-handle-b").first();
+  const hBox = (await handle.boundingBox())!;
+  await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2 + 88, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(1000);
+
+  const after = await paddingRow.locator("select").last().inputValue();
+  console.log("PADDING AFTER:", JSON.stringify(after));
+  const html = await page.evaluate(() => document.querySelector(".cm-content")?.textContent ?? "");
+  console.log("HTML HAS PB:", /pb-[0-9]+/.test(html));
+  console.log("SIDE SUMMARY:", await paddingRow.locator(".tw-spec-sidesummary").count(), await paddingRow.locator(".tw-spec-sidesummary").textContent().catch(() => ""));
+});
