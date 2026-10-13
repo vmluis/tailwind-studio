@@ -576,7 +576,10 @@ function AttributesTab() {
 
   // Fallbacks live outside selectors to keep snapshots stable.
   const projectAssets = (useStore((s) => s.project?.assets)) ?? [];
-  const projectPages = (useStore((s) => s.project?.pages.filter((p) => !p.hidden))) ?? [];
+  // NOTE: never build arrays inside a Zustand selector — useSyncExternalStore
+  // would see a new snapshot on every render (React error #185, "Maximum
+  // update depth exceeded"). Select the stable reference; derive afterwards.
+  const projectPages = ((useStore((s) => s.project?.pages)) ?? []).filter((p) => !p.hidden);
   const href = node?.tag === "a" ? node.attrs["href"] : undefined;
   const deadLink =
     typeof href === "string" &&
