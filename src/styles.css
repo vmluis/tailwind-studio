@@ -235,6 +235,19 @@ button {
   gap: 2px;
   padding: 6px 8px 0;
   flex: none;
+  /* Horizontal scroll when the tab strip is wider than the panel. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.tw-panel-tabs::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tw-panel-tabs .tw-panel-tab {
+  flex: none;
+  white-space: nowrap;
 }
 
 .tw-panel-tab {
@@ -2352,117 +2365,59 @@ button {
   cursor: pointer;
 }
 
-/* Color / spacing pickers */
-.tw-colorpicker {
-  position: relative;
-  flex: 1;
-}
-
-.tw-colorpicker-trigger {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  border: 1px solid var(--color-chrome-300);
-  background: white;
-  border-radius: 6px;
-  padding: 2px 6px;
-  cursor: pointer;
-  min-height: 26px;
-}
-
-.dark .tw-colorpicker-trigger {
-  background: var(--color-chrome-800);
-  border-color: var(--color-chrome-700);
-}
-
-.tw-colorpicker-swatch {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  border: 1px solid rgb(0 0 0 / 0.15);
-  flex: none;
-}
-
-.tw-colorpicker-hex {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--color-chrome-600);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dark .tw-colorpicker-hex {
-  color: var(--color-chrome-300);
-}
-
-.tw-colorpicker-pop {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 4px);
-  left: 0;
-  width: 232px;
-  background: white;
-  border: 1px solid var(--color-chrome-300);
-  border-radius: 10px;
-  padding: 10px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+/* Inline color / spacing pickers */
+.tw-cp {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
 }
 
-.dark .tw-colorpicker-pop {
-  background: var(--color-chrome-850);
+.tw-cp-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.tw-cp-well {
+  width: 30px;
+  height: 26px;
+  flex: none;
+  border: 1px solid var(--color-chrome-300);
+  border-radius: 6px;
+  background: none;
+  padding: 1px;
+  cursor: pointer;
+}
+
+.dark .tw-cp-well {
   border-color: var(--color-chrome-600);
 }
 
-.tw-colorpicker-native {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.tw-colorpicker-native input[type="color"] {
-  width: 36px;
-  height: 30px;
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-.tw-colorpicker-hexfield {
+.tw-cp-hex {
   flex: 1;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 11px;
 }
 
-.tw-colorpicker-presets,
-.tw-colorpicker-palette {
+.tw-cp-palette {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(15px, 1fr));
   gap: 3px;
-}
-
-.tw-colorpicker-palette {
-  max-height: 96px;
+  max-height: 84px;
   overflow-y: auto;
 }
 
-.tw-colorpicker-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-.tw-spacingpicker {
+.tw-sp {
   display: flex;
   gap: 6px;
   flex: 1;
+  min-width: 0;
 }
 
-.tw-spacingpicker-num {
-  width: 70px;
+.tw-sp-num {
+  width: 64px;
   flex: none;
 }

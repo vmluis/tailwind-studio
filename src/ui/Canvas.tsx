@@ -709,10 +709,12 @@ export function Canvas() {
                 style: {
                   transform: `scale(${1 / zoom})`,
                   transformOrigin: "center",
-                  ...(side === "t" ? { left: rect.left, top: rect.top - 5, width: rect.width, height: 8 } : {}),
-                  ...(side === "b" ? { left: rect.left, top: rect.top + rect.height - 3, width: rect.width, height: 8 } : {}),
-                  ...(side === "l" ? { left: rect.left - 5, top: rect.top, height: rect.height, width: 8 } : {}),
-                  ...(side === "r" ? { left: rect.left + rect.width - 3, top: rect.top, height: rect.height, width: 8 } : {}),
+                  // Handles sit INSIDE the element bounds so they align with
+                  // the selection outline (nothing sticks out past the edges).
+                  ...(side === "t" ? { left: rect.left, top: rect.top, width: rect.width, height: 6 } : {}),
+                  ...(side === "b" ? { left: rect.left, top: rect.top + rect.height - 6, width: rect.width, height: 6 } : {}),
+                  ...(side === "l" ? { left: rect.left, top: rect.top, height: rect.height, width: 6 } : {}),
+                  ...(side === "r" ? { left: rect.left + rect.width - 6, top: rect.top, height: rect.height, width: 6 } : {}),
                 },
                 title: `Drag to change ${spacingMode} (${side === "t" ? "top" : side === "r" ? "right" : side === "b" ? "bottom" : "left"})`,
               });
@@ -725,8 +727,8 @@ export function Canvas() {
                   <div
                     className="tw-spacing-mode"
                     style={{
-                      left: rect.left + rect.width - 96,
-                      top: rect.top + rect.height + 6,
+                      left: rect.left + rect.width - 100,
+                      top: rect.top + rect.height + 4,
                       transform: `scale(${1 / zoom})`,
                       transformOrigin: "top right",
                     }}

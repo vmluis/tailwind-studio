@@ -209,9 +209,9 @@ export function keyframesBlock(presetIds: string[]): string {
     .map((id) => ANIMATION_PRESETS.find((p) => p.id === id))
     .filter((p): p is AnimationPreset => !!p)
     .map((p) => `@keyframes ${p.id} { ${p.keyframes} }`)
-    .join("\\n");
+    .join("\n");
   if (rules.length === 0) return "";
-  return `${KEYFRAMES_START}\\n${rules}\\n${KEYFRAMES_END}`;
+  return `${KEYFRAMES_START}\n${rules}\n${KEYFRAMES_END}`;
 }
 
 /**
@@ -227,9 +227,9 @@ export function ensureKeyframes(globalCss: string, presetIds: string[]): string 
   if (startIdx !== -1 && endIdx !== -1) {
     base = globalCss.slice(0, startIdx) + globalCss.slice(endIdx + KEYFRAMES_END.length);
   }
-  if (block === "") return base.replace(/\\n{3,}/g, "\\n\\n").trimEnd();
-  const separator = base.trim().length > 0 ? "\\n\\n" : "";
-  return `${base.trimEnd()}${separator}${block}\\n`;
+  if (block === "") return base.replace(/\n{3,}/g, "\n\n").trimEnd();
+  const separator = base.trim().length > 0 ? "\n\n" : "";
+  return `${base.trimEnd()}${separator}${block}\n`;
 }
 
 /** Extracts the preset ids referenced by an `animate-[...]` class list. */

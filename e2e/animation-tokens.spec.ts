@@ -48,14 +48,12 @@ test("tokens tab adds a color usable as a utility", async ({ page }) => {
   await page.getByRole("button", { name: /Hero/ }).first().click();
   await page.waitForTimeout(1000);
 
-  // Add an "ocean" color token (via the color picker).
+  // Add an "ocean" color token (via the inline color picker).
   await page.getByRole("tab", { name: "Tokens" }).click();
   const colorsSection = page.locator(".tw-section", { hasText: "Colors" }).first();
   const addRow = colorsSection.locator(".tw-row").last();
-  await addRow.locator("input").nth(0).fill("ocean");
-  await addRow.getByRole("button", { name: "Pick a color" }).click();
-  await page.locator(".tw-colorpicker-hexfield").fill("#0ea5e9");
-  await page.keyboard.press("Escape");
+  await addRow.locator("input").first().fill("ocean");
+  await addRow.locator(".tw-cp-hex").first().fill("#0ea5e9");
   await addRow.getByRole("button", { name: "Add" }).click();
   await page.waitForTimeout(600);
   await expect(page.locator(".tw-badge", { hasText: "ocean" }).first()).toBeVisible();
@@ -99,42 +97,112 @@ test("applied animations reach the canvas with keyframes", async ({ page }) => {
 
 test("token color picker updates token values", async ({ page }) => {
   await page.goto("/");
-  await page.waitForSelector(".tw.app, .tw-app");
+  await page.waitForSelector(".tw-app");
   await page.locator(".tw-welcome-card input.tw-input").fill("Picker");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.locator(".tw-canvas")).toBeVisible();
 
   await page.getByRole("tab", { name: "Tokens" }).click();
-  // The default brand-500 token row shows a color picker trigger.
-  const trigger = page.getByRole("button", { name: "Edit brand-500" });
-  await expect(trigger).toBeVisible();
-  await trigger.click();
 
-  // The popover opens with a hex field and presets; pick a preset.
-  const pop = page.locator(".tw-colorpicker-pop");
-  await expect(pop).toBeVisible();
-  await pop.locator(".tw-swatch").first().click();
-  await page.keyboard.press("Escape");
+  // The color picker is inline: a native color well + hex field + palette.
+  const brandRow = page.locator(".tw-section", { hasText: "Colors" }).first().locator(".tw-row").first();
+  await expect(brandRow.locator(".tw-cp-well")).toBeVisible();
+  const hexField = brandRow.locator(".tw-cp-hex");
+  await expect(hexField).toBeVisible();
+  await expect(hexField).toHaveValue("#3b82f6");
+
+  // Edit the brand color via the hex field.
+  await hexField.fill("#ef4444");
   await page.waitForTimeout(300);
+  await expect(page.locator(".tw-swatch.is-static").first()).toHaveCount(0); // no static swatches anymore
 
-  // The token value changed from the default #3b82f6.
-  const value = await page.evaluate(() => {
-    const raw = document.querySelector(".tw-inspector")?.textContent ?? "";
-    return raw;
-  });
-  expect(value.length).toBeGreaterThan(0);
+  // A palette swatch applies its color.
+  await brandRow.locator(".tw-cp-palette .tw-swatch").nth(1).click();
+  await page.waitForTimeout(200);
 
-  // Add a new color token via the picker in the add row.
+  // Add a new token through the inline picker.
   const addRow = page.locator(".tw-section", { hasText: "Colors" }).first().locator(".tw-row").last();
   await addRow.locator("input").first().fill("ocean");
-  await addRow.getByRole("button", { name: "Pick a color" }).click();
-  await page.locator(".tw-colorpicker-pop input[type=color]").evaluate((el: HTMLInputElement) => {
-    el.value = "#0ea5e9";
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await page.keyboard.press("Escape");
+  await addRow.locator(".tw-cp-hex").first().fill("#0ea5e9");
   await addRow.getByRole("button", { name: "Add" }).click();
   await page.waitForTimeout(400);
   await expect(page.locator(".tw-badge", { hasText: "ocean" }).first()).toBeVisible();
+});
+
+/** The exported site must actually RUN the animation. */
+test("exported site animates with real keyframes", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw.app, .tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("AnimExport");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+
+  // Apply the animation.
+  await page.frameLocator("iframe.tw-canvas-frame").locator("h1").first().click({ force: true });
+  await page.getByRole("tab", { name: "Animation" }).click();
+  await page.getByRole("button", { name: "Fade In" }).click();
+  await page.getByRole("button", { name: "Apply animation" }).click();
+  await page.waitForTimeout(1000);
+
+  // Run the real export pipeline in-page and load the generated site.
+  const result = await page.evaluate(async () => {
+    const mod = await import("/src/core/export.ts");
+    const proj = await import("/src/core/project.ts");
+    const helpers = await import("/tests/helpers.ts");
+    const store = await import("/src/state/store.ts");
+    const project = store.useStore.getState().project!;
+    const files: { path: string; data_base64: string }[] = [];
+    const report = await mod.exportProject(project, "/virtual.tws", {
+      destDir: "/virtual-out",
+      minifyCss: false, minifyHtml: false, skipUnusedAssets: true,
+      exportLabels: false, absolutePaths: false, websiteUrl: "",
+    }, {
+      readAsset: async () => "",
+      writeFiles: async (_d, fs) => { files.push(...fs); return { written: fs.map(f => f.path), total_bytes: 0 }; },
+      listDir: async () => [],
+    });
+    const dec = (b: string) => new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0)));
+    const index = files.find(f => f.path === "index.html")!;
+    const css = files.find(f => f.path === "assets/main.css")!;
+    return {
+      html: dec(index.data_base64),
+      css: dec(css.data_base64),
+      htmlHasAnimate: dec(index.data_base64).includes("animate-["),
+      cssHasKeyframes: dec(css.data_base64).includes("@keyframes fade-in"),
+      cssHasAnimRule: /animate|animation/.test(dec(css.data_base64)),
+    };
+  });
+  console.log("EXPORT CHECK:", JSON.stringify({ htmlHasAnimate: result.htmlHasAnimate, cssHasKeyframes: result.cssHasKeyframes, cssHasAnimRule: result.cssHasAnimRule }));
+  console.log("CSS SAMPLE:", result.css.slice(result.css.indexOf("@keyframes") - 100, result.css.indexOf("@keyframes") + 200).replace(/\n/g, " "));
+
+  // Load the exported site and check the computed animation.
+  const inlined = result.html.replace('<link rel="stylesheet" href="assets/main.css">', `<style>${result.css}</style>`);
+  await page.setContent(inlined, { waitUntil: "load" });
+  await page.waitForTimeout(500);
+  const anim = await page.evaluate(() => {
+    const h1 = document.querySelector("h1");
+    if (!h1) return "no h1";
+    const cs = getComputedStyle(h1);
+    // A real running animation must have an Animation object.
+    const anims = (h1 as unknown as { getAnimations: () => unknown[] }).getAnimations?.() ?? [];
+    let keyframesFound = false;
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        for (const rule of Array.from(sheet.cssRules)) {
+          if (rule.constructor.name === "CSSKeyframesRule" && rule.cssText.includes("fade-in")) keyframesFound = true;
+        }
+      } catch { /* cross-origin */ }
+    }
+    return {
+      name: cs.animationName,
+      dur: cs.animationDuration,
+      runningAnimations: anims.length,
+      keyframesFound,
+    };
+  });
+  console.log("EXPORTED ANIM:", JSON.stringify(anim));
+  expect(anim.keyframesFound).toBe(true);
+  expect(anim.runningAnimations).toBeGreaterThan(0);
 });

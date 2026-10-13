@@ -1,6 +1,6 @@
-/** Color picker popover — native color well, hex field and palette swatches. */
+/** Inline color/spacing pickers for the Tokens panel (no popover). */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { DEFAULT_PALETTE, swatchColor } from "../core/colors";
 import { Icons } from "./icons";
 
@@ -9,113 +9,88 @@ const PRESETS = [
   "#f97316", "#f59e0b", "#22c55e", "#14b8a6", "#64748b", "#111827",
 ];
 
+/**
+ * Inline color editor: native color well + hex field + collapsible palette,
+ * rendered inside the panel column (not as a floating popup).
+ */
 export function ColorPicker({
   value,
   onChange,
-  title = "Pick a color",
+  compact = false,
 }: {
   value: string;
   onChange: (value: string) => void;
-  title?: string;
+  /** Compact hides the palette grid until the swatch is clicked. */
+  compact?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [hex, setHex] = useState(value);
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => setHex(value), [value]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("pointerdown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const commitHex = (next: string): void => {
-    setHex(next);
-    const trimmed = next.trim();
-    if (/^#[0-9a-fA-F]{6}$/.test(trimmed) || /^#[0-9a-fA-F]{3}$/.test(trimmed)) {
-      onChange(trimmed);
-    }
-  };
-
   const nativeValue = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : "#000000";
 
+  const commit = (next: string): void => {
+    setHex(next);
+    const trimmed = next.trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) onChange(trimmed);
+  };
+
   return (
-    <div className="tw-colorpicker" ref={ref}>
-      <button
-        type="button"
-        className="tw-colorpicker-trigger"
-        onClick={() => setOpen(!open)}
-        title={title}
-        aria-label={title}
-      >
-        <span className="tw-colorpicker-swatch" style={{ background: hex || "#888888" }} />
-        <span className="tw-colorpicker-hex">{hex || "—"}</span>
-      </button>
-      {open ? (
-        <div className="tw-colorpicker-pop" role="dialog" aria-label={title}>
-          <div className="tw-colorpicker-native">
-            <input
-              type="color"
-              value={nativeValue}
-              onChange={(e) => commitHex(e.target.value)}
-              aria-label="Color well"
+    <div className="tw-cp">
+      <div className="tw-cp-row">
+        <input
+          type="color"
+          className="tw-cp-well"
+          value={nativeValue}
+          onChange={(e) => commit(e.target.value)}
+          aria-label="Color well"
+        />
+        <input
+          className="tw-input tw-cp-hex"
+          value={hex}
+          onChange={(e) => commit(e.target.value)}
+          placeholder="#3b82f6"
+          onKeyDown={(e) => e.stopPropagation()}
+        />
+        {compact ? (
+          <button
+            type="button"
+            className={`tw-icon-button${showPalette ? " is-active" : ""}`}
+            onClick={() => setShowPalette(!showPalette)}
+            title={showPalette ? "Hide palette" : "Show palette"}
+            aria-label="Toggle palette"
+          >
+            <Icons.Chevron open={showPalette} />
+          </button>
+        ) : null}
+      </div>
+      {(!compact || showPalette) && (
+        <div className="tw-cp-palette">
+          {PRESETS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`tw-swatch${hex.toLowerCase() === c ? " is-active" : ""}`}
+              style={{ background: c }}
+              title={c}
+              onClick={() => commit(c)}
             />
-            <input
-              className="tw-input tw-colorpicker-hexfield"
-              value={hex}
-              onChange={(e) => commitHex(e.target.value)}
-              placeholder="#3b82f6"
-              onKeyDown={(e) => e.stopPropagation()}
+          ))}
+          {DEFAULT_PALETTE.filter((c) => c.group !== "base").map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              className={`tw-swatch${hex === c.value ? " is-active" : ""}`}
+              style={{ background: swatchColor(c.value) }}
+              title={c.name}
+              onClick={() => commit(swatchColor(c.value))}
             />
-          </div>
-          <div className="tw-colorpicker-presets">
-            {PRESETS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`tw-swatch${hex.toLowerCase() === c ? " is-active" : ""}`}
-                style={{ background: c }}
-                title={c}
-                onClick={() => commitHex(c)}
-              />
-            ))}
-          </div>
-          <div className="tw-colorpicker-palette">
-            {DEFAULT_PALETTE.filter((c) => c.group !== "base").map((c) => (
-              <button
-                key={c.name}
-                type="button"
-                className={`tw-swatch${hex === c.value ? " is-active" : ""}`}
-                style={{ background: swatchColor(c.value) }}
-                title={c.name}
-                onClick={() => commitHex(swatchColor(c.value))}
-              />
-            ))}
-          </div>
-          <div className="tw-colorpicker-actions">
-            <Icons.X />
-            <button type="button" className="tw-button tw-button-ghost" onClick={() => setOpen(false)}>
-              Done
-            </button>
-          </div>
+          ))}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
 
-/** Spacing value picker: number + unit select. */
+/** Inline spacing editor: number + unit select. */
 export function SpacingPicker({
   value,
   onChange,
@@ -127,19 +102,21 @@ export function SpacingPicker({
   const num = parsed ? parsed[1]! : "2.5";
   const unit = parsed && parsed[2] ? parsed[2]! : "rem";
   return (
-    <div className="tw-spacingpicker">
+    <div className="tw-sp">
       <input
-        className="tw-input tw-spacingpicker-num"
+        className="tw-input tw-sp-num"
         type="number"
         step="0.05"
         value={num}
         onChange={(e) => onChange(`${e.target.value}${unit}`)}
         onKeyDown={(e) => e.stopPropagation()}
+        aria-label="Spacing value"
       />
       <select
         className="tw-select"
         value={unit}
         onChange={(e) => onChange(`${num}${e.target.value}`)}
+        aria-label="Spacing unit"
       >
         <option value="rem">rem</option>
         <option value="px">px</option>
