@@ -444,11 +444,21 @@ export const useStore = create<AppState>((set, get) => {
     setZoom: (zoom) => set({ zoom: Math.min(3, Math.max(0.1, zoom)) }),
     setActiveVariants: (variants) => set({ activeVariants: variants }),
     toggleVariant: (variant) =>
-      set((s) => ({
-        activeVariants: s.activeVariants.includes(variant)
-          ? s.activeVariants.filter((v) => v !== variant)
-          : [...s.activeVariants, variant],
-      })),
+      set((s) => {
+        const active = s.activeVariants;
+        if (active.includes(variant)) {
+          // Clicking the active chip returns to base.
+          return { activeVariants: active.filter((v) => v !== variant) };
+        }
+        // Breakpoints are mutually exclusive: picking one replaces the other
+        // (sm:md:… stacks nonsense like `sm:md:p-4`). State variants stack.
+        if (BREAKPOINT_VARIANTS.has(variant)) {
+          return {
+            activeVariants: [...active.filter((v) => !BREAKPOINT_VARIANTS.has(v)), variant],
+          };
+        }
+        return { activeVariants: [...active, variant] };
+      }),
     setDialog: (key, value) =>
       set((s) => ({ dialogs: { ...s.dialogs, [key]: value } })),
     openOptimize: (assetName) =>
@@ -2032,6 +2042,9 @@ export function setCanvasCommandPoster(fn: (message: unknown) => void): void {
 }
 
 const PREVIEW_PORT = 41731;
+
+/** Breakpoint variants are mutually exclusive in the inspector. */
+const BREAKPOINT_VARIANTS = new Set(["sm", "md", "lg", "xl", "2xl", "3xl"]);
 
 function loadFavorites(): string[] {
   try {

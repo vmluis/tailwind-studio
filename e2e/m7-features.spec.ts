@@ -113,3 +113,53 @@ test("group/peer variants: marker + variant chip", async ({ page }) => {
   await page.waitForTimeout(600);
   expect(await htmlSource(page)).toContain("group-hover:text-red-500");
 });
+
+test("variant chips: breakpoints switch (not stack), states combine", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("Variants");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+
+  await page.frameLocator("iframe.tw-canvas-frame").locator("h1").first().click({ force: true });
+  await page.getByRole("tab", { name: "Design" }).click();
+  const spacing = page.locator(".tw-section", { hasText: "Spacing" }).first();
+  await spacing.locator("summary").click();
+  const padRow = page.locator(".tw-spec-row", { hasText: "Padding" }).first();
+
+  const html = async (): Promise<string> =>
+    (await page.evaluate(() => document.querySelector(".cm-content")?.textContent ?? "")) ?? "";
+
+  // Activate sm, set 2.
+  await page.locator(".tw-variants").getByRole("button", { name: "sm", exact: true }).click();
+  await padRow.locator("select").last().selectOption("2");
+  await page.waitForTimeout(400);
+
+  // Activate md — it must REPLACE sm, not stack (no `sm:md:p-…`).
+  await page.locator(".tw-variants").getByRole("button", { name: "md", exact: true }).click();
+  await padRow.locator("select").last().selectOption("3");
+  await page.waitForTimeout(400);
+
+  let h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
+  expect(h1Class).toContain("md:p-3");
+  expect(h1Class).not.toContain("sm:");
+  expect(h1Class).not.toContain("sm:md");
+  expect(h1Class).not.toContain("sm:p");
+
+  // States combine WITH the breakpoint (md:hover:p-4).
+  await page.locator(".tw-variants").getByRole("button", { name: "hover", exact: true }).click();
+  await padRow.locator("select").last().selectOption("4");
+  await page.waitForTimeout(400);
+  h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
+  expect(h1Class).toContain("md:hover:p-4");
+
+  // Clicking the active chip returns to base.
+  await page.locator(".tw-variants").getByRole("button", { name: "hover", exact: true }).click();
+  await page.locator(".tw-variants").getByRole("button", { name: "md", exact: true }).click();
+  await page.waitForTimeout(300);
+  h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
+  expect(h1Class).not.toContain("md:");
+  expect(h1Class).not.toContain("hover:");
+});
