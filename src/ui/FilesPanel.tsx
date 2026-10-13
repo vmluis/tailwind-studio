@@ -36,7 +36,7 @@ function PagesSection() {
     <section className="tw-files-section">
       <header className="tw-files-header">
         <h3>Pages</h3>
-        <IconButton title="Add page" onClick={() => useStore.getState().addPage()}>
+        <IconButton title="New page from template" onClick={() => useStore.getState().setDialog("pageTemplate", true)}>
           <Icons.Plus />
         </IconButton>
       </header>
@@ -156,6 +156,11 @@ function AssetsSection() {
                 </span>
               )}
               <span className="tw-files-actions">
+                {asset.kind === "image" ? (
+                  <IconButton title="Optimize image" onClick={() => useStore.getState().openOptimize(asset.name)}>
+                    <Icons.Image />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   title="Insert as image"
                   disabled={asset.kind !== "image" && asset.kind !== "svg"}

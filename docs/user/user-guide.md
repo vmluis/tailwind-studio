@@ -141,6 +141,43 @@ The output is a standard static site: `index.html` (+ per-page HTML),
 `assets/main.css` compiled by Tailwind itself, `assets/app.js`, and your
 assets. Serve the folder with any static host.
 
+## Spacing & box model
+
+- Select an element → **drag the blue edge handles** to change padding or
+  margin. Use the **Pad/Mar** toggle under the selection to switch which one
+  the handles change. Each drag is one undo step.
+- **Toolbar → Box model**: hover elements to see their margin (orange),
+  padding (blue) and border (yellow) boxes.
+
+## Fonts & tokens
+
+- **Tokens tab** (right panel): manage colors, spacing, fonts and CSS
+  variables; every token becomes a usable utility (e.g. `p-gutter`,
+  `bg-ocean`, `text-(--shadow-card)`).
+- **Browse Google Fonts** (Tokens tab or Settings → Fonts): search 70 popular
+  families with live previews; add a font or a matching `font-*` token.
+
+## Page templates
+
+- **Files tab → +**: create a page from 7 full-page templates (landing, about,
+  contact, pricing, blog, docs, 404) instead of a blank page.
+
+## Animations
+
+- **Animation tab**: 12 presets with duration, delay, easing, iterations,
+  direction and trigger (**on load / on scroll / on hover / on focus**).
+  On-scroll animations use an IntersectionObserver and ship with exports.
+
+## Preview & workspace
+
+- **Toolbar → Open in browser**: builds the project, serves it on
+  `http://127.0.0.1:41731/` and opens your default browser.
+- **⌘F**: find & replace across classes and attributes (per page or project).
+- **⌘/**: shortcuts cheat-sheet. **Components dialog** (Files tab → Components):
+  export/import `.twcomp` component files.
+- Group/peer patterns: mark an ancestor as `group` (or sibling as `peer`)
+  in the Design tab, then use the `group-hover:` / `peer-focus:` variant chips.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |

@@ -19,7 +19,17 @@ import { AnimationPanel, TokensPanel } from "./InspectorPanels";
 import { Icons } from "./icons";
 
 const BREAKPOINT_CHIPS = ["sm", "md", "lg", "xl", "2xl"] as const;
-const STATE_CHIPS = ["hover", "focus", "focus-visible", "active", "disabled", "dark"] as const;
+const STATE_CHIPS = [
+  "hover",
+  "focus",
+  "focus-visible",
+  "active",
+  "disabled",
+  "dark",
+  "group-hover",
+  "group-focus",
+  "peer-focus",
+] as const;
 
 export function Inspector() {
   const rightTab = useStore((s) => s.rightTab);
@@ -100,7 +110,7 @@ function DesignTab() {
       <ContentSection node={node} />
       <ComponentSection node={node} />
 
-      <VariantChips />
+      <VariantChips node={node} />
 
       <div className="tw-inspector-sections">
         {(["layout", "sizing", "spacing", "typography", "background", "border", "effects"] as SectionId[]).map(
@@ -150,7 +160,7 @@ const SECTION_TITLES: Record<SectionId, string> = {
   other: "Other",
 };
 
-function VariantChips() {
+function VariantChips({ node }: { node: EditorNode | null }) {
   const activeVariants = useStore((s) => s.activeVariants);
   const toggleVariant = useStore((s) => s.toggleVariant);
   return (
@@ -185,7 +195,41 @@ function VariantChips() {
           Reset to base
         </button>
       ) : null}
+      <div className="tw-variants-chips">
+        <span className="tw-variants-label" title="Marker classes for group/peer patterns">
+          Markers
+        </span>
+        <button
+          className={`tw-chip${nodeHasClass(node, "group") ? " is-active" : ""}`}
+          onClick={() => toggleMarkerClass(node, "group")}
+          title="Mark this element as a group (ancestor of group-hover targets)"
+        >
+          group
+        </button>
+        <button
+          className={`tw-chip${nodeHasClass(node, "peer") ? " is-active" : ""}`}
+          onClick={() => toggleMarkerClass(node, "peer")}
+          title="Mark this element as a peer (sibling of peer-* targets)"
+        >
+          peer
+        </button>
+      </div>
     </div>
+  );
+}
+
+/** True when the (single) selected element carries a plain marker class. */
+function nodeHasClass(node: EditorNode | null, cls: string): boolean {
+  return !!node && node.classes.includes(cls);
+}
+
+/** Adds/removes a plain marker class on the selected element. */
+function toggleMarkerClass(node: EditorNode | null, cls: string): void {
+  if (!node) return;
+  const has = node.classes.includes(cls);
+  useStore.getState().setClassesOf(
+    node.id,
+    has ? node.classes.filter((c) => c !== cls) : [...node.classes, cls],
   );
 }
 
@@ -530,7 +574,15 @@ function AttributesTab() {
   const node = selectedNode;
   const attrs = useMemo(() => (node ? Object.entries(node.attrs).filter(([k]) => k !== "__rawContent") : []), [node]);
 
-  const projectAssets = useStore((s) => s.project?.assets ?? []);
+  // Fallbacks live outside selectors to keep snapshots stable.
+  const projectAssets = (useStore((s) => s.project?.assets)) ?? [];
+  const projectPages = (useStore((s) => s.project?.pages.filter((p) => !p.hidden))) ?? [];
+  const href = node?.tag === "a" ? node.attrs["href"] : undefined;
+  const deadLink =
+    typeof href === "string" &&
+    href !== "" &&
+    !/^(https?:|mailto:|tel:|#|data:)/i.test(href) &&
+    !projectPages.some((p) => p.fileName === href.split("#")[0]);
 
   if (!node || !isElementNode(node)) {
     return selectedIds.length > 0 ? (
@@ -556,6 +608,14 @@ function AttributesTab() {
         {node.tag === "a" ? (
           <Field label="href">
             <TextInput value={node.attrs["href"] ?? ""} placeholder="https://… or page.html" onChange={(v) => useStore.getState().setAttr("href", v)} />
+            <Select
+              value={null}
+              allowEmpty
+              emptyLabel="Link to a page in this project…"
+              onChange={(v) => v && useStore.getState().setAttr("href", v)}
+              options={projectPages.map((p) => ({ value: p.fileName, label: p.name }))}
+            />
+            {deadLink ? <span className="tw-field-hint is-error">No page named “{node.attrs["href"]}” exists in this project.</span> : null}
           </Field>
         ) : null}
         {node.tag === "img" ? (

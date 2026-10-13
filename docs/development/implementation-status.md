@@ -3,7 +3,7 @@
 Status values: Not researched / Researched / Planned / In progress /
 Implemented / Tested / Verified / Blocked / Deferred.
 
-Last updated: 2026-10-13 (Milestones 7 + 8; release build green).
+Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rust tests green).
 
 ## Milestones
 
@@ -16,7 +16,7 @@ Last updated: 2026-10-13 (Milestones 7 + 8; release build green).
 | M4 Projects & code editor | **Implemented** | persistence logic unit-tested; Tauri IPC path exercised via release binary launch (manual QA recommended) |
 | M5 Components | **Verified** | definition/instance/sync/detach tests |
 | M6 Import, preview, export | **Tested** | export+compile+render e2e green; import unit-tested; full desktop import/export flow needs manual QA in the packaged app |
-| M7 Advanced editing | **Tested** | resize handles, issues checker, command palette, favorites, project browser + asset rename, preview mode, export extras (labels/absolute paths/sitemap/robots) |
+| M7 Advanced editing | **Tested** | resize handles, spacing drag handles + Pad/Mar, issues checker, command palette, favorites, project browser + asset rename, preview mode, export extras, link picker + dead links, page templates, group/peer variants, scroll animations, .twcomp files, box-model overlay, find & replace, asset optimization, shortcuts dialog, Google Fonts browser, live browser preview |
 | M8 Hardening & release | **Tested** | Rust security unit tests (8), perf benchmark guards (5), full release build |
 
 ## Feature detail (highlights)
@@ -89,9 +89,10 @@ Last updated: 2026-10-13 (Milestones 7 + 8; release build green).
 - Margin/padding drag handles on the canvas → deferred (inspector + variants
   cover the same ground).
 - Panel rearrangement between left/right sidebars → deferred.
+- Preview is a static build (no live-reload-on-save server yet — re-click "Open in browser" after edits).
 - Group/peer variant one-click editing → add `group`/`peer` marker class then
   use variant chips.
-- Margin/padding drag handles on the canvas → deferred (inspector covers it).
+- Margin/padding drag handles → **implemented** (selection edges + Pad/Mar mode).
 - Element resize handles → **implemented** (media + sized elements).
 - JS Tailwind plugins → unsupported (compiler runs in WebKit).
 - SASS → unsupported.

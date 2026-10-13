@@ -15,6 +15,12 @@ import { ImportDialog } from "./ui/dialogs/ImportDialog";
 import { RecoveryDialog } from "./ui/dialogs/RecoveryDialog";
 import { IssuesDialog } from "./ui/dialogs/IssuesDialog";
 import { CommandPalette } from "./ui/dialogs/CommandPalette";
+import { PageTemplateDialog } from "./ui/dialogs/PageTemplateDialog";
+import { ShortcutsDialog } from "./ui/dialogs/ShortcutsDialog";
+import { FontsDialog } from "./ui/dialogs/FontsDialog";
+import { FindReplaceDialog } from "./ui/dialogs/FindReplaceDialog";
+import { ComponentExportDialog } from "./ui/dialogs/ComponentExportDialog";
+import { OptimizeAssetDialog } from "./ui/dialogs/OptimizeAssetDialog";
 import { CodePanel } from "./ui/Inspector";
 import { PanelErrorBoundary } from "./ui/PanelErrorBoundary";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -172,6 +178,15 @@ export default function App() {
         case "check-issues":
           if (s.project) s.setDialog("issues", true);
           break;
+        case "find-replace":
+          if (s.project) s.setDialog("findReplace", true);
+          break;
+        case "toggle-box-model":
+          useStore.setState({ canvasBoxModel: !s.canvasBoxModel });
+          break;
+        case "show-shortcuts":
+          s.setDialog("shortcuts", true);
+          break;
         case "toggle-preview":
           s.setPreviewMode(!s.previewMode);
           break;
@@ -252,6 +267,16 @@ export default function App() {
       if (meta && e.key.toLowerCase() === "k") {
         e.preventDefault();
         s.setDialog("commandPalette", true);
+        return;
+      }
+      if (meta && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        s.setDialog("findReplace", true);
+        return;
+      }
+      if (e.key === "/" && !meta && !typing) {
+        e.preventDefault();
+        s.setDialog("shortcuts", true);
         return;
       }
       if (e.key === "F" && e.shiftKey && !meta) {
@@ -364,6 +389,12 @@ export default function App() {
       <RecoveryDialog />
       <IssuesDialog />
       <CommandPalette />
+      <PageTemplateDialog />
+      <ShortcutsDialog />
+      <FontsDialog />
+      <FindReplaceDialog />
+      <ComponentExportDialog />
+      <OptimizeAssetDialog />
     </div>
   );
 }

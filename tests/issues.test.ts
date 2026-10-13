@@ -29,7 +29,7 @@ describe("issue checks", () => {
   });
 
   it("accepts links and buttons with aria-labels", () => {
-    const issues = checkPage(page("p1", "Home", '<a href="/x" aria-label="Close"></a><button aria-label="Menu"></button>'));
+    const issues = checkPage(page("p1", "Home", '<a href="#" aria-label="Close"></a><button aria-label="Menu"></button>'));
     expect(issues.some((i) => i.level === "error")).toBe(false);
   });
 
@@ -92,5 +92,33 @@ describe("issue checks", () => {
 
   it("detects legacy outline-none", () => {
     expect(findLegacyClasses(["outline-none", "flex"])).toEqual(["outline-none"]);
+  });
+});
+
+describe("dead links", () => {
+  it("flags internal links with no matching page", () => {
+    const project = createProject("Links");
+    project.pages[0]!.fileName = "index.html";
+    project.pages[0]!.root = el("body", {
+      children: parseFragment('<a href="about.html">About</a><a href="index.html">Home</a><a href="https://x.com">X</a><a href="#sec">Anchor</a>').nodes,
+    });
+    const issues = checkProject(project);
+    const dead = issues.filter((i) => i.category === "Links" && i.level === "error");
+    expect(dead.length).toBe(1);
+    expect(dead[0]!.message).toContain("about.html");
+  });
+
+  it("ignores links to hidden pages", () => {
+    const project = createProject("Hidden Link");
+    project.pages[0]!.fileName = "index.html";
+    const hidden = createPage("Secret");
+    hidden.fileName = "secret.html";
+    hidden.hidden = true;
+    project.pages.push(hidden);
+    project.pages[0]!.root = el("body", {
+      children: parseFragment('<a href="secret.html">S</a>').nodes,
+    });
+    const issues = checkProject(project);
+    expect(issues.some((i) => i.message.includes("secret.html") && i.level === "error")).toBe(true);
   });
 });

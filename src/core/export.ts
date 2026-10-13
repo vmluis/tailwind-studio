@@ -14,6 +14,17 @@ import { buildDocument, tailwindEntryCss } from "./buildDoc";
 import { serializeBodyContent } from "./serialize";
 import { walkTree, type EditorNode, type Project } from "./types";
 import { compileTailwindCss } from "./compile";
+import { SCROLL_ANIMATION_SCRIPT } from "./animations";
+import { isElementNode } from "./types";
+
+/** True when any element in the tree carries a scroll animation attribute. */
+function hasScrollAnimation(root: EditorNode): boolean {
+  let found = false;
+  walkTree(root, (n) => {
+    if (!found && isElementNode(n) && n.attrs["data-tw-scroll-anim"]) found = true;
+  });
+  return found;
+}
 import { invoke } from "@tauri-apps/api/core";
 
 export interface ExportOptions {
@@ -211,9 +222,12 @@ export async function exportProject(
       cssHref: options.absolutePaths ? "/assets/main.css" : "assets/main.css",
       runScripts: false, // scripts referenced below as files
     });
+    const scrollScript = hasScrollAnimation(page.root)
+      ? '<script src="assets/scroll-animations.js" defer></script>'
+      : "";
     const doc = html.replace(
       "</body>",
-      `${globalAndPageScripts(project, page.id, options.absolutePaths)}\n</body>`,
+      `${globalAndPageScripts(project, page.id, options.absolutePaths)}\n${scrollScript}\n</body>`,
     );
     let fileName = isHome && !pages.some((p) => p.fileName === "index.html" && p.id !== page.id) ? "index.html" : page.fileName;
     if (usedFileNames.has(fileName)) {
@@ -238,6 +252,14 @@ export async function exportProject(
     if (!assetNames.has(name)) continue;
     const dataUrl = await deps.readAsset(projectDir, name);
     files.push({ path: `assets/${name}`, data_base64: base64FromDataUrl(dataUrl) });
+  }
+
+  // 5a. Scroll-animation runtime when any page uses on-scroll triggers.
+  if (serialized.some((s) => hasScrollAnimation(s.page.root))) {
+    files.push({
+      path: "assets/scroll-animations.js",
+      data_base64: base64FromDataUrl(bytesToBase64(SCROLL_ANIMATION_SCRIPT)),
+    });
   }
 
   // 5b. sitemap.xml + robots.txt when a website URL is configured.

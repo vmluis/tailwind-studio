@@ -34,6 +34,14 @@ export function AnimationPanel() {
         }
       }
     }
+    const scroll = selectedNode.attrs["data-tw-scroll-anim"];
+    if (scroll) {
+      const decoded = decodeAnimation(scroll);
+      if (decoded) {
+        decoded.trigger = "scroll";
+        return decoded;
+      }
+    }
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNode, selectedIds]);
@@ -273,6 +281,10 @@ export function TokensPanel() {
             Add
           </button>
         </div>
+        <button className="tw-button tw-button-ghost" onClick={() => useStore.getState().setDialog("fonts", true)}>
+          <Icons.Plus />
+          Browse Google Fonts…
+        </button>
       </Section>
 
       <Section title={`CSS variables (${s.themeVars.length})`}>

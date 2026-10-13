@@ -20,6 +20,8 @@ import { preloadAssets, inlineAssetUrls } from "../state/assets";
 import { dragBus, useLibraryDrag } from "../state/dragBus";
 import { setCanvasCommandPoster } from "../state/store";
 import { canDropInto, nestingViolation } from "../core/tree";
+import { SPECS_BY_ID } from "../core/specs";
+import { readProperty } from "../core/inspector";
 import { BUILTIN_COMPONENTS } from "../core/components";
 
 interface Rect {
@@ -35,6 +37,12 @@ interface DragState {
   clientX: number;
   clientY: number;
   valid: boolean;
+}
+
+interface BoxModelPayload {
+  rect: Rect;
+  margin: { top: number; right: number; bottom: number; left: number };
+  padding: { top: number; right: number; bottom: number; left: number };
 }
 
 interface DropTarget {
@@ -92,6 +100,14 @@ export function Canvas() {
   const libraryDrag = useLibraryDrag();
   const [canvasDragId, setCanvasDragId] = useState<string | null>(null);
   const previewMode = useStore((s) => s.previewMode);
+  const canvasBoxModel = useStore((s) => s.canvasBoxModel);
+  const spacingMode = useStore((s) => s.spacingMode);
+  const [boxModel, setBoxModel] = useState<{
+    id: string;
+    rect: Rect;
+    margin: { top: number; right: number; bottom: number; left: number };
+    padding: { top: number; right: number; bottom: number; left: number };
+  } | null>(null);
 
   const editorScript = useMemo(() => canvasEditorScript(), []);
 
@@ -204,6 +220,12 @@ export function Canvas() {
   useEffect(() => {
     post({ type: "setInteract", value: false });
   }, [post]);
+
+  // Box-model overlay toggle.
+  useEffect(() => {
+    post({ type: "setBoxModel", value: canvasBoxModel });
+    if (!canvasBoxModel) setBoxModel(null);
+  }, [canvasBoxModel, post]);
 
   // React to selection changes: draw overlays + scroll when needed.
   useEffect(() => {
@@ -344,6 +366,11 @@ export function Canvas() {
             lineRect: target.rect,
           });
           setDrag((d) => (d ? { ...d, valid } : d));
+          break;
+        }
+        case "boxModel": {
+          const model = data["model"] as BoxModelPayload | null;
+          setBoxModel(model ? { id: data["id"] as string, ...model } : null);
           break;
         }
         case "scrolled":
@@ -509,6 +536,45 @@ export function Canvas() {
 
   const resizeRect = resizeTarget ? selectedRects[resizeTarget] : undefined;
 
+  /** Spacing drag: dragging an edge handle adjusts padding/margin. */
+  const onSpacingHandleDown = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    side: "t" | "r" | "b" | "l",
+  ): void => {
+    if (e.button !== 0) return;
+    const id = selectedIds[0];
+    const page = useStore.getState().activePage();
+    if (!id || !page) return;
+    e.preventDefault();
+    const node = findNode(page.root, id);
+    if (!node || !isElementNode(node)) return;
+    const spec = SPECS_BY_ID[useStore.getState().spacingMode]!;
+    const current = readProperty(node.classes, spec, [], side);
+    // Start value in Tailwind units (1 unit = 0.25rem = 4px by default).
+    const raw = current.value;
+    const startUnits = raw !== null && /^[\d.]+$/.test(raw) ? Number(raw) : 0;
+    const outward = side === "t" || side === "b";
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // best effort
+    }
+    const startPointer = outward ? e.clientY : e.clientX;
+    const onMove = (ev: PointerEvent): void => {
+      const delta = (outward ? ev.clientY - startPointer : ev.clientX - startPointer) / zoom;
+      // Dragging "out" (top up / left left) increases the spacing.
+      const signed = side === "t" || side === "l" ? -delta : delta;
+      const units = Math.max(0, Math.round(startUnits + signed / 4));
+      useStore.getState().adjustSpacing(id, useStore.getState().spacingMode, side, String(units));
+    };
+    const onUp = (): void => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   const onTagPointerDown = (e: ReactPointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return;
     const id = selectedIds[0];
@@ -627,6 +693,62 @@ export function Canvas() {
             <span className="tw-sel-drag-name">{selectedLabel(selectedIds[0]!)}</span>
           </div>
         ) : null}
+
+        {/* spacing drag handles */}
+        {!previewMode && selectedIds.length === 1 && selectedRects[selectedIds[0]!] && !drag
+          ? (() => {
+              const rect = selectedRects[selectedIds[0]!]!;
+              const handle = (side: "t" | "r" | "b" | "l") => ({
+                onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => onSpacingHandleDown(e, side),
+                style: {
+                  transform: `scale(${1 / zoom})`,
+                  transformOrigin: "center",
+                  ...(side === "t" ? { left: rect.left, top: rect.top - 5, width: rect.width, height: 8 } : {}),
+                  ...(side === "b" ? { left: rect.left, top: rect.top + rect.height - 3, width: rect.width, height: 8 } : {}),
+                  ...(side === "l" ? { left: rect.left - 5, top: rect.top, height: rect.height, width: 8 } : {}),
+                  ...(side === "r" ? { left: rect.left + rect.width - 3, top: rect.top, height: rect.height, width: 8 } : {}),
+                },
+                title: `Drag to change ${spacingMode} (${side === "t" ? "top" : side === "r" ? "right" : side === "b" ? "bottom" : "left"})`,
+              });
+              return (
+                <>
+                  <div className="tw-spacing-handle tw-spacing-handle-t" {...handle("t")} />
+                  <div className="tw-spacing-handle tw-spacing-handle-b" {...handle("b")} />
+                  <div className="tw-spacing-handle tw-spacing-handle-l" {...handle("l")} />
+                  <div className="tw-spacing-handle tw-spacing-handle-r" {...handle("r")} />
+                  <div
+                    className="tw-spacing-mode"
+                    style={{
+                      left: rect.left + rect.width - 96,
+                      top: rect.top + rect.height + 6,
+                      transform: `scale(${1 / zoom})`,
+                      transformOrigin: "top right",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className={spacingMode === "padding" ? "is-active" : ""}
+                      onClick={() => useStore.setState({ spacingMode: "padding" })}
+                      title="Drag handles change padding"
+                    >
+                      Pad
+                    </button>
+                    <button
+                      type="button"
+                      className={spacingMode === "margin" ? "is-active" : ""}
+                      onClick={() => useStore.setState({ spacingMode: "margin" })}
+                      title="Drag handles change margin"
+                    >
+                      Mar
+                    </button>
+                  </div>
+                </>
+              );
+            })()
+          : null}
+
+        {/* box model overlay */}
+        {boxModel ? <BoxModelOverlay model={boxModel} /> : null}
 
         {/* resize handle */}
         {resizeRect && resizeTarget && !drag ? (
@@ -819,4 +941,47 @@ function decodeText(htmlText: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&amp;/g, "&");
+}
+
+/** Box-model overlay: margin, padding and border boxes for the hovered element. */
+function BoxModelOverlay({ model }: { model: { rect: Rect; margin: Sides; padding: Sides } }) {
+  const r = model.rect;
+  const m = model.margin;
+  const p = model.padding;
+  return (
+    <>
+      {/* padding box (inside the border box) */}
+      <div
+        className="tw-boxmodel-padding"
+        style={{
+          left: r.left + p.left,
+          top: r.top + p.top,
+          width: Math.max(0, r.width - p.left - p.right),
+          height: Math.max(0, r.height - p.top - p.bottom),
+        }}
+      />
+      {/* margin box (outside the border box) */}
+      <div
+        className="tw-boxmodel-margin"
+        style={{
+          left: r.left - m.left,
+          top: r.top - m.top,
+          width: r.width + m.left + m.right,
+          height: r.height + m.top + m.bottom,
+        }}
+      />
+      {/* border box */}
+      <div
+        className="tw-boxmodel-border"
+        style={{ left: r.left, top: r.top, width: r.width, height: r.height }}
+      />
+    </>
+  );
+}
+
+interface Sides {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
 }

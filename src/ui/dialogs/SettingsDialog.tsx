@@ -55,6 +55,10 @@ export function SettingsDialog() {
               </IconButton>
             </div>
           ))}
+          <button className="tw-button" onClick={() => useStore.getState().setDialog("fonts", true)}>
+            <Icons.Plus />
+            Browse Google Fonts…
+          </button>
           <GoogleFontAdd />
         </>
       ) : null}
@@ -153,7 +157,7 @@ export function SettingsDialog() {
 }
 
 function ThemeColorsEditor() {
-  const colors = useStore((s) => s.project?.settings.themeColors ?? []);
+  const colors = (useStore((s) => s.project?.settings.themeColors)) ?? [];
   const [name, setName] = useState("");
   const [value, setValue] = useState("#3b82f6");
 

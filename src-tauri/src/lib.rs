@@ -46,6 +46,9 @@ fn is_path_allowed(path: &Path) -> bool {
         PathBuf::from("/tmp"),
         PathBuf::from("/private/tmp"),
         PathBuf::from("/Users/Shared"),
+        // macOS per-user temp root (std::env::temp_dir()).
+        PathBuf::from("/var/folders"),
+        PathBuf::from("/private/var/folders"),
     ];
     let canon_roots: Vec<PathBuf> = roots
         .iter()
@@ -463,6 +466,353 @@ fn delete_recovery(project_dir: String, name: String) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
+// Live preview server (serves the generated preview directory over HTTP)
+// ---------------------------------------------------------------------------
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+static PREVIEW_STOP: Mutex<Option<HashMap<u16, std::sync::Arc<AtomicBool>>>> = Mutex::new(None);
+
+fn mime_for_preview(path: &Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "txt" | "xml" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Starts a static file server for the preview directory on the given port.
+#[tauri::command]
+fn start_preview_server(dir: String, port: u16) -> Result<(), String> {
+    let root = validate_scoped_path(&dir, true)?;
+    if !root.is_dir() {
+        return Err("Preview directory does not exist".into());
+    }
+
+    // Stop an existing server on this port first.
+    let _ = stop_preview_server(port);
+
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    {
+        let mut guard = PREVIEW_STOP.lock().unwrap();
+        let map = guard.get_or_insert_with(HashMap::new);
+        map.insert(port, stop.clone());
+    }
+
+    let server = tiny_http::Server::http(format!("127.0.0.1:{port}"))
+        .map_err(|e| format!("Cannot start preview server on port {port}: {e}"))?;
+    let stop_for_thread = stop.clone();
+    std::thread::spawn(move || {
+        loop {
+            if stop_for_thread.load(Ordering::SeqCst) {
+                break;
+            }
+            let request = match server.recv_timeout(std::time::Duration::from_millis(250)) {
+                Ok(Some(req)) => req,
+                Ok(None) => continue,
+                Err(_) => break,
+            };
+            let root = root.clone();
+            let stop = stop_for_thread.clone();
+            std::thread::spawn(move || {
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                serve_request(request, &root);
+            });
+        }
+    });
+    Ok(())
+}
+
+/// Percent-decodes a URL path and resolves it safely inside the root.
+fn resolve_preview_path(root: &Path, url_path: &str) -> Option<PathBuf> {
+    let without_query = url_path.split(['?', '#']).next().unwrap_or("/");
+    let decoded = percent_decode(without_query);
+    let cleaned = decoded.trim_start_matches('/');
+    if cleaned.contains("..") {
+        return None;
+    }
+    let candidate = root.join(cleaned);
+    let canon_root = root.canonicalize().ok()?;
+    let canon = candidate.canonicalize().ok()?;
+    if !canon.starts_with(&canon_root) {
+        return None;
+    }
+    if canon.is_dir() {
+        let index = canon.join("index.html");
+        if index.exists() {
+            return Some(index);
+        }
+        return None;
+    }
+    Some(canon)
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
+                if let Some(Ok(byte)) = hex.map(|h| u8::from_str_radix(h, 16)) {
+                    out.push(byte);
+                    i += 3;
+                    continue;
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn serve_request(request: tiny_http::Request, root: &Path) {
+    let url = request.url().to_string();
+    let resolved = resolve_preview_path(root, &url);
+    let response = match resolved {
+        Some(path) => match fs::read(&path) {
+            Ok(bytes) => {
+                let mime = mime_for_preview(&path);
+                tiny_http::Response::from_data(bytes).with_header(
+                    tiny_http::Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap(),
+                )
+            }
+            Err(_) => tiny_http::Response::from_data(b"500 Internal Server Error".to_vec())
+                .with_status_code(500),
+        },
+        None => tiny_http::Response::from_data(b"404 Not Found".to_vec()).with_status_code(404),
+    };
+    let _ = request.respond(response);
+}
+
+#[tauri::command]
+fn stop_preview_server(port: u16) -> Result<(), String> {
+    if let Some(map) = PREVIEW_STOP.lock().unwrap().as_mut() {
+        if let Some(stop) = map.remove(&port) {
+            stop.store(true, Ordering::SeqCst);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    #[test]
+    fn percent_decodes_paths() {
+        assert_eq!(percent_decode("/a%20b.html"), "/a b.html");
+        assert_eq!(percent_decode("/assets/logo%2Epng"), "/assets/logo.png");
+    }
+
+    #[test]
+    fn resolves_index_for_directories() {
+        let dir = std::env::temp_dir().join(format!("tw-preview-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("index.html"), "<h1>hi</h1>").unwrap();
+        let resolved = resolve_preview_path(&dir, "/");
+        assert!(resolved.is_some());
+        assert!(resolved.unwrap().ends_with("index.html"));
+        // Directory without an index resolves to None.
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        assert!(resolve_preview_path(&dir, "/sub").is_none());
+        // Traversal is rejected.
+        assert!(resolve_preview_path(&dir, "/../secret").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_encoded_traversal() {
+        let dir = std::env::temp_dir().join(format!("tw-preview-enc-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("index.html"), "x").unwrap();
+        assert!(resolve_preview_path(&dir, "/%2e%2e/secret").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn serves_known_mime_types() {
+        assert_eq!(mime_for_preview(Path::new("a.html")), "text/html; charset=utf-8");
+        assert_eq!(mime_for_preview(Path::new("a.css")), "text/css; charset=utf-8");
+        assert_eq!(mime_for_preview(Path::new("a.svg")), "image/svg+xml");
+        assert_eq!(mime_for_preview(Path::new("a.unknownext")), "application/octet-stream");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Asset optimization (re-encode images in place or as WebP)
+// ---------------------------------------------------------------------------
+
+/// Optimizes an image asset: re-encodes with the given quality (1-100).
+/// When `convert_webp` is true the file is written as .webp and the new
+/// file name is returned.
+#[tauri::command]
+fn optimize_asset(
+    project_dir: String,
+    file_name: String,
+    quality: u8,
+    convert_webp: bool,
+) -> Result<OptimizeResult, String> {
+    let rel = Path::new(&file_name);
+    if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return Err("Invalid asset name".into());
+    }
+    let base = validate_scoped_path(&project_dir, true)?;
+    let path = base.join("assets").join(&file_name);
+    let original_bytes = fs::read(&path).map_err(|e| format!("Cannot read {file_name}: {e}"))?;
+    let old_size = original_bytes.len();
+
+    let img = image::load_from_memory(&original_bytes)
+        .map_err(|e| format!("Cannot decode {file_name}: {e}"))?;
+
+    let quality = quality.clamp(30, 95);
+    let target_name = if convert_webp {
+        format!(
+            "{}.webp",
+            file_name.rsplit_once('.').map(|(s, _)| s).unwrap_or(&file_name)
+        )
+    } else {
+        file_name.clone()
+    };
+    let target_path = base.join("assets").join(&target_name);
+    if target_path != path && target_path.exists() {
+        return Err(format!("{target_name} already exists"));
+    }
+
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    if convert_webp {
+        let encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut buffer);
+        img.write_with_encoder(encoder)
+            .map_err(|e| format!("WebP encode failed: {e}"))?;
+    } else {
+        match image::guess_format(&original_bytes) {
+            Ok(image::ImageFormat::Png) => {
+                use image::codecs::png::{CompressionType, PngEncoder};
+                let encoder =
+                    PngEncoder::new_with_quality(&mut buffer, CompressionType::Best, image::codecs::png::FilterType::Adaptive);
+                img.write_with_encoder(encoder)
+                    .map_err(|e| format!("PNG encode failed: {e}"))?;
+            }
+            _ => {
+                let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buffer, quality);
+                img.write_with_encoder(encoder)
+                    .map_err(|e| format!("JPEG encode failed: {e}"))?;
+            }
+        }
+    }
+
+    let new_bytes = buffer.into_inner();
+    let new_size = new_bytes.len();
+    if !convert_webp && new_size >= old_size {
+        // Never make the file bigger.
+        return Ok(OptimizeResult {
+            new_file_name: None,
+            old_size,
+            new_size,
+            saved: 0,
+        });
+    }
+
+    fs::write(&target_path, &new_bytes).map_err(|e| format!("Cannot write optimized file: {e}"))?;
+    if convert_webp && target_path != path {
+        let _ = fs::remove_file(&path);
+    }
+
+    Ok(OptimizeResult {
+        new_file_name: if target_path == path { None } else { Some(target_name) },
+        old_size,
+        new_size,
+        saved: old_size.saturating_sub(new_size),
+    })
+}
+
+#[derive(serde::Serialize)]
+pub struct OptimizeResult {
+    pub new_file_name: Option<String>,
+    pub old_size: usize,
+    pub new_size: usize,
+    pub saved: usize,
+}
+
+#[cfg(test)]
+mod optimize_tests {
+    use super::*;
+
+    fn write_png(dir: &Path, name: &str, w: u32, h: u32) -> usize {
+        use image::{Rgb, RgbImage};
+        use image::codecs::png::{CompressionType, PngEncoder};
+        let mut img = RgbImage::new(w, h);
+        for (x, y, pixel) in img.enumerate_pixels_mut() {
+            *pixel = Rgb([(x % 256) as u8, (y % 256) as u8, 128]);
+        }
+        let path = dir.join(name);
+        let file = std::fs::File::create(&path).unwrap();
+        let encoder =
+            PngEncoder::new_with_quality(file, CompressionType::Fast, image::codecs::png::FilterType::Adaptive);
+        img.write_with_encoder(encoder).unwrap();
+        fs::metadata(&path).unwrap().len() as usize
+    }
+
+    #[test]
+    fn optimizes_a_png_and_keeps_it_decodable() {
+        let dir = std::env::temp_dir().join(format!("tw-opt-{}", std::process::id()));
+        fs::create_dir_all(dir.join("assets")).unwrap();
+        write_png(&dir.join("assets"), "test.png", 64, 64);
+        let result =
+            optimize_asset(dir.to_str().unwrap().to_string(), "test.png".into(), 75, false).unwrap();
+        assert!(result.old_size > 0);
+        let bytes = fs::read(dir.join("assets/test.png")).unwrap();
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert_eq!(img.width(), 64);
+        assert_eq!(img.height(), 64);
+    }
+
+    #[test]
+    fn converts_to_webp_and_renames() {
+        let dir = std::env::temp_dir().join(format!("tw-opt-webp-{}", std::process::id()));
+        fs::create_dir_all(dir.join("assets")).unwrap();
+        write_png(&dir.join("assets"), "photo.png", 32, 32);
+        let result =
+            optimize_asset(dir.to_str().unwrap().to_string(), "photo.png".into(), 75, true).unwrap();
+        assert_eq!(result.new_file_name.as_deref(), Some("photo.webp"));
+        assert!(dir.join("assets/photo.webp").exists());
+        assert!(!dir.join("assets/photo.png").exists());
+    }
+
+    #[test]
+    fn rejects_asset_path_traversal() {
+        let dir = std::env::temp_dir().join(format!("tw-opt-evil-{}", std::process::id()));
+        fs::create_dir_all(dir.join("assets")).unwrap();
+        let result = optimize_asset(dir.to_str().unwrap().to_string(), "../secret.png".into(), 75, false);
+        assert!(result.is_err());
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Menu wiring
 // ---------------------------------------------------------------------------
 
@@ -530,7 +880,9 @@ pub fn build_menu<R: Runtime>(handle: &AppHandle<R>) -> tauri::Result<tauri::men
                 .text("reload-canvas", "Reload Canvas")
                 .text("command-palette", "Command Palette…")
                 .text("check-issues", "Check for Issues…")
+                .text("find-replace", "Find & Replace…")
                 .text("toggle-preview", "Toggle Preview Mode")
+                .text("toggle-box-model", "Show Box Model")
                 .separator()
                 .text("toggle-left-panel", "Toggle Left Panel")
                 .text("toggle-right-panel", "Toggle Right Panel")
@@ -555,6 +907,7 @@ pub fn build_menu<R: Runtime>(handle: &AppHandle<R>) -> tauri::Result<tauri::men
                 .build()?,
             // ---- Help ----
             &SubmenuBuilder::new(handle, "Help")
+                .text("show-shortcuts", "Keyboard Shortcuts")
                 .text("open-docs", "Tailwind CSS Documentation")
                 .build()?,
         ])
@@ -593,6 +946,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             write_text_file,
+            optimize_asset,
+            start_preview_server,
+            stop_preview_server,
             rename_asset,
             file_exists,
             save_with_backup,

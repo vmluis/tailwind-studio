@@ -15,6 +15,7 @@ export function Toolbar() {
   const zoom = useStore((s) => s.zoom);
   const previewDark = useStore((s) => s.previewDark);
   const previewMode = useStore((s) => s.previewMode);
+  const canvasBoxModel = useStore((s) => s.canvasBoxModel);
   const issueBadge = useMemo(
     () => (project ? summarize(checkProject(project)) : null),
     [project],
@@ -71,6 +72,25 @@ export function Toolbar() {
       >
         <Icons.Eye />
         {previewMode ? "Previewing" : "Preview"}
+      </button>
+
+      <button
+        className={`tw-button${canvasBoxModel ? " tw-button-primary" : ""}`}
+        onClick={() => useStore.setState({ canvasBoxModel: !canvasBoxModel })}
+        title="Show the box model (margins, paddings) when hovering elements"
+      >
+        <Icons.Eye />
+        Box model
+      </button>
+
+      <button
+        className="tw-button"
+        onClick={() => void useStore.getState().startBrowserPreview()}
+        disabled={!project}
+        title="Build the project, serve it locally and open it in your default browser"
+      >
+        <Icons.Desktop />
+        Open in browser
       </button>
 
       <div className="tw-toolbar-sep" />

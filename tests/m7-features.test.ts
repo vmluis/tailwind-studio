@@ -190,3 +190,30 @@ describe("outline reorder arrows", () => {
     expect(tags).toEqual(["p", "h2"]);
   });
 });
+
+describe("spacing drag handles", () => {
+  it("adjusts padding sides with coalesced history", () => {
+    useStore.getState().newProject("Spacing");
+    useStore.getState().insertHtml('<div class="p-2">x</div>');
+    const id = useStore.getState().project!.pages[0]!.root.children[0]!.id;
+    useStore.getState().adjustSpacing(id, "padding", "t", "4");
+    useStore.getState().adjustSpacing(id, "padding", "t", "6");
+    useStore.getState().adjustSpacing(id, "padding", "t", "8");
+    const classes = useStore.getState().project!.pages[0]!.root.children[0]!.classes;
+    // Setting a side expands the all-sides token into the remaining sides.
+    expect(classes).toContain("pt-8");
+    expect(classes).not.toContain("p-2");
+    expect(classes).toEqual(expect.arrayContaining(["px-2", "py-2"]));
+    // One undo step for the whole drag.
+    useStore.getState().undo();
+    expect(useStore.getState().project!.pages[0]!.root.children[0]!.classes).toEqual(["p-2"]);
+  });
+
+  it("adjusts margin sides", () => {
+    useStore.getState().newProject("Margin Drag");
+    useStore.getState().insertHtml("<div>x</div>");
+    const id = useStore.getState().project!.pages[0]!.root.children[0]!.id;
+    useStore.getState().adjustSpacing(id, "margin", "x", "4");
+    expect(useStore.getState().project!.pages[0]!.root.children[0]!.classes).toEqual(["mx-4"]);
+  });
+});

@@ -113,6 +113,7 @@ export const DIRECTION_OPTIONS = [
 
 export const TRIGGER_OPTIONS = [
   { value: "load", label: "On load" },
+  { value: "scroll", label: "On scroll into view" },
   { value: "hover", label: "On hover" },
   { value: "focus", label: "On focus" },
 ];
@@ -163,6 +164,40 @@ export function animationUtility(config: AnimationConfig): { base: string; varia
   const variant = config.trigger === "hover" ? "hover" : config.trigger === "focus" ? "focus" : "";
   return { base: `animate-[${encoded}]`, variant };
 }
+
+/**
+ * The scroll-trigger runtime script: elements carrying
+ * `data-tw-scroll-anim` receive their animate class when scrolled into view.
+ * Shared by the canvas bridge and the exported site.
+ */
+export const SCROLL_ANIMATION_SCRIPT = `(function () {
+  function activate(el) {
+    var encoded = el.getAttribute('data-tw-scroll-anim');
+    if (!encoded) return;
+    el.classList.add('animate-[' + encoded + ']');
+  }
+  function init() {
+    var els = document.querySelectorAll('[data-tw-scroll-anim]');
+    if (!('IntersectionObserver' in window)) {
+      els.forEach(activate);
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          activate(entry.target);
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.15 });
+    els.forEach(function (el) { io.observe(el); });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();`;
 
 const KEYFRAMES_START = "/* twstudio:animations:start */";
 const KEYFRAMES_END = "/* twstudio:animations:end */";

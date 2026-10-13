@@ -40,6 +40,9 @@ import {
 } from "../core/tree";
 import { writeProperty } from "../core/inspector";
 import { parseClass } from "../core/classes";
+import { TEMPLATES_BY_ID } from "../core/pageTemplates";
+import { findReplaceInProject, type FindReplaceOptions } from "../core/findReplace";
+import { parseComponentFile, serializeComponentFile } from "../core/componentFile";
 import { tailwindEntryCss } from "../core/buildDoc";
 import { serializeBodyContent } from "../core/serialize";
 import { compileTailwindCss } from "../core/compile";
@@ -106,8 +109,16 @@ interface UiState {
     recovery: string[] | null;
     issues: boolean;
     commandPalette: boolean;
+    shortcuts: boolean;
+    fonts: boolean;
+    findReplace: boolean;
+    componentExport: boolean;
+    pageTemplate: boolean;
+    optimizeAsset: boolean;
   };
   lastExport: ExportReport | null;
+  /** Asset awaiting optimization (opens the dialog). */
+  optimizeTarget: string | null;
 }
 
 const DEFAULT_UI: UiState = {
@@ -137,8 +148,15 @@ const DEFAULT_UI: UiState = {
     recovery: null,
     issues: false,
     commandPalette: false,
+    shortcuts: false,
+    fonts: false,
+    findReplace: false,
+    componentExport: false,
+    pageTemplate: false,
+    optimizeAsset: false,
   },
   lastExport: null,
+  optimizeTarget: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -156,6 +174,10 @@ export interface AppState extends UiState {
   lastSavedAt: string | null;
   /** Interactive preview: links navigate, page JS runs, editing paused. */
   previewMode: boolean;
+  /** Canvas box-model overlay (hover shows margins/paddings). */
+  canvasBoxModel: boolean;
+  /** Spacing drag-handle mode: padding or margin. */
+  spacingMode: "padding" | "margin";
   /** Favorited library component ids (persisted in localStorage). */
   favorites: string[];
   history: History<Project>;
@@ -173,6 +195,10 @@ export interface AppState extends UiState {
   setActiveVariants: (variants: string[]) => void;
   toggleVariant: (variant: string) => void;
   setDialog: (key: keyof UiState["dialogs"], value: boolean | string[] | null) => void;
+  /** Opens the optimize dialog for an asset. */
+  openOptimize: (assetName: string) => void;
+  /** Renames an asset in the project list (references already rewritten). */
+  setAssetName: (oldName: string, newName: string) => void;
   setPreviewMode: (enabled: boolean) => void;
   toggleFavorite: (componentId: string) => void;
 
@@ -187,6 +213,8 @@ export interface AppState extends UiState {
   // --- pages ---
   setActivePage: (id: string) => void;
   addPage: (name?: string) => void;
+  /** Creates a page from a full-page template. */
+  addPageFromTemplate: (templateId: string, name?: string) => string | null;
   duplicatePage: (id: string) => void;
   renamePage: (id: string, name: string) => void;
   deletePage: (id: string) => void;
@@ -227,6 +255,8 @@ export interface AppState extends UiState {
   setLabel: (id: string, label: string) => void;
   /** Canvas resize drag: sets width/height in px with coalesced history. */
   resizeElement: (id: string, widthPx: number | null, heightPx: number | null) => void;
+  /** Spacing drag handle: sets a padding/margin side (coalesced per drag). */
+  adjustSpacing: (id: string, prop: "padding" | "margin", side: string, value: string) => void;
 
   // --- animations ---
   /** Applies an animation config to the selected element. */
@@ -254,6 +284,12 @@ export interface AppState extends UiState {
   syncComponentInstances: (defId: string) => void;
   setComponentPropValue: (instanceId: string, propId: string, value: string) => void;
   detachInstance: (instanceId: string) => void;
+  /** Exports component definitions to a .twcomp file. */
+  exportComponentFile: (defIds: string[]) => Promise<void>;
+  /** Imports components from a .twcomp file. */
+  importComponentFile: () => Promise<void>;
+  /** Runs find & replace over the project. */
+  runFindReplace: (opts: Omit<FindReplaceOptions, "pageId"> & { pageId?: string | null }) => { replaced: number };
 
   // --- assets ---
   importAssets: (paths: string[]) => Promise<void>;
@@ -282,6 +318,10 @@ export interface AppState extends UiState {
   importHtml: (files: { name: string; content: string }[]) => ImportResult;
   importSiteDir: (dir: string) => Promise<ImportResult>;
   exportSite: (destDir: string, opts?: Partial<ExportOptions>) => Promise<ExportReport>;
+  /** Builds the project, serves it on localhost and opens the default browser. */
+  startBrowserPreview: () => Promise<void>;
+  /** Stops the preview server. */
+  stopBrowserPreview: () => Promise<void>;
   /** Exports the project as React components (JSX or TSX) + compiled CSS. */
   exportReactSite: (destDir: string, dialect: ReactDialect, opts?: { skipUnusedAssets?: boolean }) => Promise<{
     files: string[];
@@ -365,6 +405,8 @@ export const useStore = create<AppState>((set, get) => {
     clipboard: [],
     lastSavedAt: null,
     previewMode: false,
+    canvasBoxModel: false,
+    spacingMode: "padding" as const,
     favorites: loadFavorites(),
     history: undefined as unknown as History<Project>,
 
@@ -404,6 +446,21 @@ export const useStore = create<AppState>((set, get) => {
       })),
     setDialog: (key, value) =>
       set((s) => ({ dialogs: { ...s.dialogs, [key]: value } })),
+    openOptimize: (assetName) =>
+      set({ optimizeTarget: assetName, dialogs: { ...get().dialogs, optimizeAsset: true } }),
+    setAssetName: (oldName, newName) =>
+      set((s) =>
+        s.project
+          ? {
+              project: {
+                ...s.project,
+                assets: s.project.assets.map((a) => (a.name === oldName ? { ...a, name: newName, kind: "image" } : a)),
+                updatedAt: new Date().toISOString(),
+              },
+              dirty: true,
+            }
+          : {},
+      ),
     setPreviewMode: (enabled) => {
       set({ previewMode: enabled });
       useStore.getState().setStatus(
@@ -535,6 +592,34 @@ export const useStore = create<AppState>((set, get) => {
         selectedIds: [],
         dirty: true,
       });
+    },
+    addPageFromTemplate: (templateId, name) => {
+      const project = get().project;
+      if (!project) return null;
+      const template = TEMPLATES_BY_ID.get(templateId);
+      if (!template) {
+        get().setStatus("Unknown page template.", "error");
+        return null;
+      }
+      const { nodes } = parseFragment(template.build(project.name));
+      const page: EditorPage = {
+        id: nid("page"),
+        name: name ?? template.name,
+        fileName: `${templateId}.html`,
+        meta: { title: name ?? template.name, lang: "en", description: "" },
+        root: { id: nid(), tag: "body", attrs: {}, classes: [], children: nodes },
+        css: "",
+        js: "",
+        headExtras: [],
+      };
+      set({
+        project: { ...project, pages: [...project.pages, page], updatedAt: new Date().toISOString() },
+        activePageId: page.id,
+        selectedIds: [],
+        dirty: true,
+      });
+      get().setStatus(`Created “${page.name}” from a template.`, "success");
+      return page.id;
     },
     duplicatePage: (id) => {
       const { project } = get();
@@ -887,18 +972,26 @@ export const useStore = create<AppState>((set, get) => {
         const variantKey = parsed.variants.join(":");
         return !(variantKey === variant && (parsed.base === "animate-none" || parsed.base.startsWith("animate-[")));
       });
-      const base = `animate-[${encodeAnimation(config)}]`;
-      const token = variant ? `${variant}:${base}` : base;
       mutateNode(nodeId, "Apply animation", (n) => {
-        n.classes = [...filtered, token];
+        delete n.attrs["data-tw-scroll-anim"];
+        if (config.trigger === "scroll") {
+          // Scroll triggers are data attributes resolved by a runtime script.
+          n.classes = filtered;
+          n.attrs["data-tw-scroll-anim"] = encodeAnimation(config);
+        } else {
+          const base = `animate-[${encodeAnimation(config)}]`;
+          n.classes = [...filtered, variant ? `${variant}:${base}` : base];
+        }
       });
       // Ensure the keyframes exist in the project's managed CSS block.
       const used = new Set<string>([config.presetId]);
       for (const p of project.pages) {
         walkTree(p.root, (n) => {
-          if (isElementNode(n)) {
-            for (const id of extractPresetIds(n.classes)) used.add(id);
-          }
+          if (!isElementNode(n)) return;
+          for (const id of extractPresetIds(n.classes)) used.add(id);
+          const encoded = n.attrs["data-tw-scroll-anim"];
+          const presetId = encoded?.split("_")[0];
+          if (presetId) used.add(presetId);
         });
       }
       const nextGlobalCss = ensureKeyframes(project.globalCss, [...used]);
@@ -918,9 +1011,10 @@ export const useStore = create<AppState>((set, get) => {
       const filtered = node.classes.filter(
         (c) => parseClass(c).base !== "animate-none" && !parseClass(c).base.startsWith("animate-["),
       );
-      if (filtered.length === node.classes.length) return;
+      if (filtered.length === node.classes.length && !node.attrs["data-tw-scroll-anim"]) return;
       mutateNode(nodeId, "Remove animation", (n) => {
         n.classes = filtered;
+        delete n.attrs["data-tw-scroll-anim"];
       });
       // Prune keyframes that are no longer referenced anywhere.
       const project = get().project;
@@ -928,9 +1022,11 @@ export const useStore = create<AppState>((set, get) => {
       const used = new Set<string>();
       for (const p of project.pages) {
         walkTree(p.root, (n) => {
-          if (isElementNode(n)) {
-            for (const id of extractPresetIds(n.classes)) used.add(id);
-          }
+          if (!isElementNode(n)) return;
+          for (const id of extractPresetIds(n.classes)) used.add(id);
+          const encoded = n.attrs["data-tw-scroll-anim"];
+          const presetId = encoded?.split("_")[0];
+          if (presetId) used.add(presetId);
         });
       }
       const nextGlobalCss = ensureKeyframes(project.globalCss, [...used]);
@@ -1015,6 +1111,23 @@ export const useStore = create<AppState>((set, get) => {
           dirty: true,
         };
       }),
+
+    adjustSpacing: (id, prop, side, value) => {
+      const page = get().activePage();
+      if (!page) return;
+      const node = findById(page.root, id);
+      if (!node || !isElementNode(node)) return;
+      const spec = SPECS_BY_ID[prop]!;
+      const classes = writeProperty(node.classes, spec, { variants: [], side, value });
+      mutateNode(
+        id,
+        `${prop === "padding" ? "Padding" : "Margin"} ${side}`,
+        (n) => {
+          n.classes = classes;
+        },
+        `spacing-${id}-${prop}-${side}`,
+      );
+    },
 
     resizeElement: (id, widthPx, heightPx) => {
       const page = get().activePage();
@@ -1319,6 +1432,75 @@ export const useStore = create<AppState>((set, get) => {
         delete node.attrs["data-twprops"];
       });
       get().setStatus("Instance detached — it is now a regular element.", "info");
+    },
+
+    exportComponentFile: async (defIds) => {
+      const { project } = get();
+      if (!project) return;
+      const defs = project.components.filter((c) => defIds.includes(c.id));
+      if (defs.length === 0) return;
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const target = await save({
+        title: "Export components",
+        defaultPath: `${project.name}-components.twcomp`,
+        filters: [{ name: "Tailwind Studio components", extensions: ["twcomp"] }],
+      });
+      if (!target) return;
+      await invoke("write_text_file", { path: target, contents: serializeComponentFile(defs) });
+      get().setStatus(`Exported ${defs.length} component(s).`, "success");
+    },
+
+    importComponentFile: async () => {
+      const { project } = get();
+      if (!project) return;
+      const { open: openFile } = await import("@tauri-apps/plugin-dialog");
+      const picked = await openFile({
+        title: "Import components",
+        filters: [{ name: "Tailwind Studio components", extensions: ["twcomp"] }],
+      });
+      if (typeof picked !== "string") return;
+      const text = await invoke<string>("read_text_file", { path: picked });
+      const { components, errors } = parseComponentFile(text);
+      if (components.length === 0) {
+        get().setStatus(`Import failed: ${errors.join(" ")}`, "error");
+        return;
+      }
+      const merged = [...project.components];
+      let renamed = 0;
+      for (const incoming of components) {
+        let name = incoming.name;
+        while (merged.some((m) => m.name === name)) {
+          name = `${name} copy`;
+          renamed += 1;
+        }
+        merged.push({
+          ...incoming,
+          id: nid("comp"),
+          root: cloneNode(incoming.root, false),
+          name,
+        });
+      }
+      set({
+        project: { ...project, components: merged, updatedAt: new Date().toISOString() },
+        dirty: true,
+      });
+      get().setStatus(
+        `Imported ${components.length} component(s)${renamed > 0 ? ` (${renamed} renamed)` : ""}.` +
+          (errors.length ? ` ${errors.join(" ")}` : ""),
+        errors.length ? "error" : "success",
+      );
+    },
+
+    runFindReplace: (opts) => {
+      const { project } = get();
+      if (!project) return { replaced: 0 };
+      const pageId = opts.pageId ?? get().activePageId;
+      const { project: next, result } = findReplaceInProject(project, { ...opts, pageId: pageId ?? null });
+      const history = getHistory();
+      history.begin("Find & replace");
+      set({ project: next, dirty: true });
+      history.commit();
+      return { replaced: result.replacements };
     },
 
     // ---------------- assets ----------------
@@ -1652,6 +1834,42 @@ export const useStore = create<AppState>((set, get) => {
       return report;
     },
 
+    startBrowserPreview: async () => {
+      const { project, projectDir } = get();
+      if (!project || !projectDir) {
+        get().setStatus("Save the project before previewing in a browser.", "error");
+        return;
+      }
+      const previewDir = `${projectDir}/.preview`;
+      try {
+        get().setStatus("Building preview…", "info");
+        await exportProject(project, projectDir, {
+          destDir: previewDir,
+          minifyCss: false,
+          minifyHtml: false,
+          skipUnusedAssets: false,
+          exportLabels: false,
+          absolutePaths: false,
+          websiteUrl: "",
+        }, {
+          readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
+          writeFiles: exportInvoke.writeFiles,
+          listDir: exportInvoke.listDir,
+        });
+        await get().stopBrowserPreview(); // free the port if already serving
+        await invoke("start_preview_server", { dir: previewDir, port: PREVIEW_PORT });
+        const { openUrl } = await import("@tauri-apps/plugin-opener");
+        await openUrl(`http://127.0.0.1:${PREVIEW_PORT}/`);
+        get().setStatus(`Preview running at http://127.0.0.1:${PREVIEW_PORT}/`, "success");
+      } catch (err) {
+        get().setStatus(`Preview failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+      }
+    },
+
+    stopBrowserPreview: async () => {
+      await invoke("stop_preview_server", { port: PREVIEW_PORT }).catch(() => {});
+    },
+
     exportReactSite: async (destDir, dialect, opts) => {
       const { project, projectDir } = get();
       if (!project || !projectDir) throw new Error("Save the project before exporting.");
@@ -1779,6 +1997,8 @@ let postCanvasCommand: (message: unknown) => void = () => {};
 export function setCanvasCommandPoster(fn: (message: unknown) => void): void {
   postCanvasCommand = fn;
 }
+
+const PREVIEW_PORT = 41731;
 
 function loadFavorites(): string[] {
   try {

@@ -18,10 +18,8 @@ alternative for each. Nothing here is hidden behind the UI.
 2. **Group/peer variants are not one-click.**
    Alternative: add the `group`/`peer` marker class (Attributes tab), then
    use the variant chips — `group-hover:` etc. utilities parse and round-trip.
-3. **No margin/padding drag handles on the canvas.**
-   Alternative: inspector sizing + spacing controls with per-side selection
-   and responsive variants cover the same values. (Element resize *handles*
-   ARE implemented for media/sized elements — see the user guide.)
+3. ~~No margin/padding drag handles~~ — **implemented**: drag a selection
+   edge (Pad/Mar mode toggle); values are written as Tailwind utilities.
 4. **SASS is not supported.** The project uses plain CSS + Tailwind.
 5. **Animation timeline (scroll/hover/load keyframes) not implemented.**
    Transition/transform utilities and arbitrary CSS are available; import of
@@ -54,8 +52,9 @@ alternative for each. Nothing here is hidden behind the UI.
 14. **No export scripts / custom export selection / sitemap / asset URL
     versioning / absolute paths.** The output is a standard static site, so
     standard post-processing tools apply.
-15. **Preview in an external browser** is done by opening the exported site
-    from the export dialog (no separate live-preview server window yet).
+15. **Live browser preview** serves a built snapshot (no auto-reload on save
+    yet — click "Open in browser" again to refresh). WebSocket live-reload and
+    a framework dev server are not part of the static pipeline.
 
 ## Testing
 

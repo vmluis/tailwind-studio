@@ -9,7 +9,7 @@
   if (window.__twStudioCanvas) return;
   window.__twStudioCanvas = true;
 
-  var state = { hoverId: null, selectedIds: [], editing: false, interact: false };
+  var state = { hoverId: null, selectedIds: [], editing: false, interact: false, showBoxModel: false };
 
   function post(msg) {
     try { window.parent.postMessage(msg, '*'); } catch (e) {}
@@ -93,19 +93,48 @@
     }
   }, true);
 
-  // ---- hover ----
+  // ---- hover (+ optional box model) ----
+  function boxModelOf(el) {
+    try {
+      var cs = getComputedStyle(el);
+      var r = el.getBoundingClientRect();
+      function nums(v) {
+        var parts = v.split(' ').map(function (s) { return parseFloat(s) || 0; });
+        return {
+          top: parts[0],
+          right: parts.length > 1 ? parts[1] : parts[0],
+          bottom: parts.length > 2 ? parts[2] : parts[0],
+          left: parts.length > 3 ? parts[3] : (parts.length > 1 ? parts[1] : parts[0]),
+        };
+      }
+      return {
+        rect: { top: r.top, left: r.left, width: r.width, height: r.height },
+        margin: nums(cs.margin),
+        padding: nums(cs.padding),
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
   document.addEventListener('mousemove', function (e) {
     if (state.editing || state.interact) return;
-    var id = idOf(closest(e.target));
+    var el = closest(e.target);
+    var id = el ? idOf(el) : null;
     if (id !== state.hoverId) {
       state.hoverId = id;
       post({ type: 'hover', id: id });
+      if (id && el && state.showBoxModel) {
+        var bm = boxModelOf(el);
+        if (bm) post({ type: 'boxModel', id: id, model: bm });
+      }
     }
   }, true);
 
   document.addEventListener('mouseleave', function () {
     state.hoverId = null;
     post({ type: 'hover', id: null });
+    post({ type: 'boxModel', id: null, model: null });
   });
 
   // ---- text editing ----
@@ -203,6 +232,9 @@
       if (node2 && node2.scrollIntoView) node2.scrollIntoView({ block: 'center', behavior: 'smooth' });
     } else if (data.type === 'setHover') {
       state.hoverId = data.id;
+    } else if (data.type === 'setBoxModel') {
+      state.showBoxModel = !!data.value;
+      if (!data.value) post({ type: 'boxModel', id: null, model: null });
     } else if (data.type === 'setInteract') {
       state.interact = !!data.value;
     } else if (data.type === 'dndProbe') {
@@ -233,6 +265,23 @@
       post({ type: 'bodyText', text: document.body.innerText });
     }
   });
+
+  // Scroll-triggered animations (IntersectionObserver adds the animate class).
+  try {
+    var scrollAnims = document.querySelectorAll('[data-tw-scroll-anim]');
+    if (scrollAnims.length > 0 && window.IntersectionObserver) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            var enc = entry.target.getAttribute('data-tw-scroll-anim');
+            if (enc) entry.target.classList.add('animate-[' + enc + ']');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.15 });
+      scrollAnims.forEach(function (el) { io.observe(el); });
+    }
+  } catch (e) {}
 
   post({ type: 'ready' });
 })();

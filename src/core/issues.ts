@@ -25,6 +25,14 @@ export interface Issue {
 
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
+/** A local href that doesn't match any page's file name. */
+function isDeadLink(href: string, pages: Project["pages"]): boolean {
+  if (href === "" || /^(https?:|mailto:|tel:|#|data:|javascript:)/i.test(href)) return false;
+  const file = href.split("#")[0]!.split("?")[0]!;
+  if (file === "") return false;
+  return !pages.some((p) => !p.hidden && p.fileName === file);
+}
+
 function nodeText(node: EditorNode): string {
   let out = "";
   walkTree(node, (n) => {
@@ -113,7 +121,13 @@ function checkHeadings(root: EditorNode, pageId: string, pageName: string, out: 
 }
 
 /** Checks one element node for accessibility problems. */
-function checkNode(node: EditorNode, pageId: string, pageName: string, out: Issue[]): void {
+function checkNode(
+  node: EditorNode,
+  pageId: string,
+  pageName: string,
+  allPages: Project["pages"],
+  out: Issue[],
+): void {
   if (!isElementNode(node)) return;
 
   if (node.tag === "img") {
@@ -169,6 +183,18 @@ function checkNode(node: EditorNode, pageId: string, pageName: string, out: Issu
         nodeId: node.id,
         tag: "a",
         message: "Link points to \"#\". Set a real destination.",
+        category: "Links",
+      });
+    }
+    if (href !== undefined && isDeadLink(href, allPages)) {
+      out.push({
+        id: `dead-link-${pageId}-${node.id}`,
+        level: "error",
+        pageId,
+        pageName,
+        nodeId: node.id,
+        tag: "a",
+        message: `Link to \"${href}\" is broken: no page in the project uses that file name.`,
         category: "Links",
       });
     }
@@ -237,9 +263,10 @@ function checkNode(node: EditorNode, pageId: string, pageName: string, out: Issu
 /** Runs all checks for one page. */
 export function checkPage(page: { id: string; name: string; root: EditorNode }): Issue[] {
   const out: Issue[] = [];
+  const pages = [{ id: page.id, name: page.name, fileName: "index.html" }] as unknown as Project["pages"];
   checkIds(page.root, page.id, page.name, out);
   checkHeadings(page.root, page.id, page.name, out);
-  walkTree(page.root, (node) => checkNode(node, page.id, page.name, out));
+  walkTree(page.root, (node) => checkNode(node, page.id, page.name, pages, out));
   return out;
 }
 
