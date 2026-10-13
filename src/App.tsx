@@ -123,7 +123,30 @@ export default function App() {
           if (s.project) s.setDialog("export", true);
           break;
         case "close-window":
-          void WebviewWindow.getCurrent().close();
+          // Regla del proyecto: preservar el trabajo del usuario. Cerrar con
+          // cambios sin guardar (y sin projectDir, donde el autosave ni
+          // siquiera actúa) perdería todo: confirmamos antes de salir.
+          void (async () => {
+            if (s.dirty) {
+              const choice = window.confirm(
+                "You have unsaved changes.\n\nOK = Save and close · Cancel = keep the app open",
+              );
+              if (!choice) return;
+              let dir = s.projectDir;
+              if (!dir) {
+                const picked = await open({ directory: true });
+                if (typeof picked === "string") {
+                  dir = picked.endsWith(".tws") ? picked : `${picked}/${s.project?.name ?? "project"}.tws`;
+                }
+              }
+              // Sin ubicación elegida no cerramos: cerrar ahora sería descartar
+              // el trabajo sin guardar, que es justo lo que queremos evitar.
+              if (!dir) return;
+              const saved = await s.saveProjectAs(dir);
+              if (!saved) return; // el guardado falló: no cerramos
+            }
+            await WebviewWindow.getCurrent().close();
+          })();
           break;
         case "undo":
           s.undo();

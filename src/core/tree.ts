@@ -54,9 +54,10 @@ const TABLE_ALLOWED: Record<string, Set<string>> = {
 
 /** Returns null when the child may be nested in the parent, else a reason. */
 export function nestingViolation(parentTag: string, childTag: string): string | null {
+  // El texto y los nodos opacos se aceptan en cualquier padre: los nodos de
+  // texto que conserva el IR son whitespace significativo entre elementos en
+  // línea, y los comentarios/markup opaco nunca rompen el modelo de contenido.
   if (childTag === "#text" || childTag === "#comment" || childTag === "#raw") {
-    // Text inside <ul> etc. is technically allowed (whitespace), but keep it out.
-    if (LIST_PARENTS.has(parentTag) && childTag !== "#text") return null;
     return null;
   }
   if (parentTag === "body" || parentTag === "template") return null;

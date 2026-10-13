@@ -139,23 +139,110 @@ export function wrapLabels(root: EditorNode, body: string): string {
   let out = body;
   for (const l of labels) {
     const open = new RegExp(`(<${l.tag}\\b[^>]*data-tw-id="${l.id}"[^>]*>)`);
-    out = out.replace(open, `<!-- Start: ${l.label} -->$1<!-- End: ${l.label} -->`);
+    out = out.replace(open, `<!-- Start: ${sanitizeCommentLabel(l.label)} -->$1<!-- End: ${sanitizeCommentLabel(l.label)} -->`);
   }
   return out;
+}
+
+/**
+ * Sanitiza una etiqueta para su uso dentro de un comentario HTML. Las etiquetas
+ * viajan en los ficheros .tws/.twcomp compartibles: una etiqueta que contenga
+ * `-->` cerraría el comentario e inyectaría marcado en el sitio exportado.
+ * Colapsar cualquier racha de 2+ guiones lo hace imposible.
+ */
+function sanitizeCommentLabel(label: string): string {
+  return label
+    .replace(/-{2,}/g, "-") // evita que la etiqueta cierre el comentario con `-->`
+    .replace(/[<>]/g, ""); // jamás marcado dentro del comentario
 }
 
 function escapeXml(value: string): string {
   return value.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/** Minimal CSS minifier (safe: only removes comments/whitespace). */
+/**
+ * Minimal CSS minifier (safe: only removes comments/whitespace).
+ *
+ * A plain-regex minifier corrupts values: `content: "a, b"` acabaría siendo
+ * `content:"a,b"`. Este escáner respeta cadenas, comentarios y paréntesis
+ * (`url(...)`, `calc(...)`, `@media (...)`), de modo que solo se comprime el
+ * whitespace realmente insignificante.
+ */
 export function minifyCss(css: string): string {
-  return css
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\s*([{}:;,>~+])\s*/g, "$1")
-    .replace(/\s+/g, " ")
-    .replace(/;}/g, "}")
-    .trim();
+  let out = "";
+  let i = 0;
+  const n = css.length;
+  let parenDepth = 0;
+  while (i < n) {
+    const ch = css[i]!;
+    // Comentarios: se eliminan (nunca aparecen dentro de cadenas parseadas).
+    if (ch === "/" && css[i + 1] === "*") {
+      const end = css.indexOf("*/", i + 2);
+      i = end === -1 ? n : end + 2;
+      continue;
+    }
+    // Cadenas: se copian literalmente.
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (css[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (css[j] === ch) {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out += css.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth += 1;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ")") {
+      parenDepth = Math.max(0, parenDepth - 1);
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (parenDepth > 0) {
+      // Dentro de paréntesis (url(), calc(), :is(...)): verbatim.
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      let j = i;
+      while (j < n && /\s/.test(css[j]!)) j += 1;
+      const next = css[j];
+      const prev = out[out.length - 1];
+      const nextStructural = next !== undefined && "{}:;,>~+".includes(next);
+      const prevStructural = prev !== undefined && "{}:;,>+".includes(prev);
+      // Un espacio solo sobrevive cuando separa tokens significativos
+      // (selectores descendentes, valores…); junto a llaves/puntuación se
+      // elimina. El espacio sobrante tras una coma se colapsa a ninguno.
+      if (next === ",") {
+        // `a , b` → `a,b`: la coma ya aporta separación.
+      } else if (!nextStructural && !prevStructural && prev !== "," && prev !== undefined) {
+        out += " ";
+      }
+      i = j;
+      continue;
+    }
+    if (ch === "}" && out.endsWith(";")) {
+      // `;}` → `}`: el último punto y coma de un bloque es opcional.
+      out = out.slice(0, -1);
+    }
+    out += ch;
+    i += 1;
+  }
+  return out.trim();
 }
 
 /** Minimal HTML minifier for export output. */
@@ -178,6 +265,17 @@ export async function exportProject(
 
   const pages = project.pages.filter((p) => !p.hidden);
   if (pages.length === 0) throw new Error("All pages are hidden; nothing to export.");
+  // La portada configurada puede estar oculta (o apuntar a una página que ya no
+  // existe): en ese caso exportamos la primera visible como index.html y lo
+  // comunicamos, en lugar de publicar un sitio sin página de inicio.
+  const homeId = pages.some((p) => p.id === project.homepageId)
+    ? project.homepageId
+    : pages[0]!.id;
+  if (homeId !== project.homepageId) {
+    warnings.push(
+      "The configured homepage is hidden or missing; the first visible page was exported as index.html.",
+    );
+  }
 
   // 1. Serialize pages and gather assets.
   const assetNames = new Set(project.assets.map((a) => a.name));
@@ -225,7 +323,7 @@ export async function exportProject(
   // 4. HTML documents.
   const usedFileNames = new Set<string>();
   for (const { page, body } of serialized) {
-    const isHome = page.id === project.homepageId;
+    const isHome = page.id === homeId;
     // When labels are enabled, bodies carry ids for matching; strip them
     // again before writing (exports must never contain editor identifiers).
     const labelled = options.exportLabels
@@ -287,7 +385,7 @@ export async function exportProject(
   if (siteUrl !== "" && /^https?:\/\//.test(siteUrl)) {
     const base = new URL(siteUrl).origin + new URL(siteUrl).pathname.replace(/\/$/, "");
     const urls = pages.map((p) => {
-      const isHome = p.id === project.homepageId;
+      const isHome = p.id === homeId;
       return `  <url>\n    <loc>${escapeXml(`${base}/${isHome ? "" : p.fileName}`)}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`;
     });
     const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;

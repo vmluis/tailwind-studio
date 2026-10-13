@@ -80,8 +80,10 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
 - **Export extras**: `exportLabels` (comments), `absolutePaths`
   (root-absolute URLs), `websiteUrl` → sitemap.xml + robots.txt; minification
   verified in e2e.
-- **Security (Rust)**: 8 unit tests covering path validation, traversal
-  rejection, scope confinement, export entry validation, sanitization.
+- **Security (Rust)**: 18 unit tests covering path validation, traversal
+  rejection, scope confinement, export entry validation (incl. symlink
+  escape), sanitization, atomic writes, atomic recovery snapshots and
+  format-guarded image optimization.
 - **Performance guards**: 1500+ element documents serialize in ~2ms, reparse
   ~30ms, history ops ~6ms.
 
@@ -100,3 +102,21 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   export scripts, favorites, cross-project component files → deferred.
 - tauri-driver automation of the packaged app → not set up; e2e uses the
   browser harness + Playwright instead.
+
+### Correcciones de la auditoría (rama `auditoria-correccion-integral`)
+Registro completo de incidencias en `docs/development/audit-log.md`.
+- **Inspector**: 13 controles de palabras clave emitían clases Tailwind
+  inválidas (`pointer`, `ease-*` ausente, `bg-linear-*` ausente…);
+  Text Decoration generaba `underline-underline`; Border Color borraba ancho y
+  estilo del borde; Background Color borraba tamaño/posición/repetición.
+  Corregido con `prefixMap`/`matchBase` correctos y 27 tests de regresión.
+- **Editor**: insertar/pegar/soltar ya no crea HTML inválido (modelo de
+  contenido validado con mensaje de error). Exportar con la portada oculta
+  ahora genera index.html con aviso. Etiquetas de elemento ya no pueden
+  inyectar marcado en los comentarios de exportación. `minifyCss` respeta
+  cadenas y `url()`.
+- **Nativo**: «Optimize» rechaza GIF/WebP/AVIF in situ (corrompía el codec);
+  recuperación atómica; el servidor de previsualización deja de rechazar
+  nombres legítimos con `..` interno; exportación blindada contra symlinks.
+- **App**: Cerrar con cambios sin guardar pide confirmación; sin fuga de blob
+  URLs en el lienzo.

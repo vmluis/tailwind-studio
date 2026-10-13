@@ -368,10 +368,19 @@ fn write_export_files(
 
     let mut written = Vec::new();
     let mut total_bytes = 0usize;
+    let dest_canon = dest.canonicalize().map_err(err)?;
     for file in &files {
         let target = validate_export_entry(&dest, &file.path)?;
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(err)?;
+            // Verificación anti-enlaces-simbólicos: si dentro del destino hay
+            // un symlink (p. ej. assets → /etc) el archivo destino aún no
+            // existe, así que la comprobación canónica de validate_export_entry
+            // no se aplica; tras crear los directorios comprobamos el padre.
+            let parent_canon = parent.canonicalize().map_err(err)?;
+            if !parent_canon.starts_with(&dest_canon) {
+                return Err(format!("Export path escapes destination: {}", file.path));
+            }
         }
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(&file.data_base64)
@@ -429,7 +438,16 @@ fn save_recovery(project_dir: String, name: String, contents: String) -> Result<
     let rec_dir = base.join(".recovery");
     fs::create_dir_all(&rec_dir).map_err(err)?;
     let safe = sanitize_filename(&name);
-    fs::write(rec_dir.join(safe), contents.as_bytes()).map_err(err)
+    let dest = rec_dir.join(safe);
+    // Escritura atómica: una instantánea de recuperación truncada por un corte
+    // a medio escribir sería inservible; escribimos a un temporal y renombramos.
+    let tmp = dest.with_extension(format!("tmp{}", std::process::id()));
+    fs::write(&tmp, contents.as_bytes()).map_err(err)?;
+    fs::rename(&tmp, &dest).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        err(e)
+    })?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -555,7 +573,13 @@ fn resolve_preview_path(root: &Path, url_path: &str) -> Option<PathBuf> {
     let without_query = url_path.split(['?', '#']).next().unwrap_or("/");
     let decoded = percent_decode(without_query);
     let cleaned = decoded.trim_start_matches('/');
-    if cleaned.contains("..") {
+    // Comprobación por componentes: `..` como segmento es traversal, pero un
+    // nombre legítimo como `mi..foto.html` debe seguir resolviéndose (la vieja
+    // comprobación `contains("..")` devolvía 404 para esos archivos).
+    if cleaned
+        .split('/')
+        .any(|seg| seg.is_empty() == false && (seg == "." || seg == ".."))
+    {
         return None;
     }
     let candidate = root.join(cleaned);
@@ -679,6 +703,30 @@ mod preview_tests {
         assert_eq!(second, first + 1);
     }
 
+    #[test]
+    fn keeps_legitimate_dotted_file_names() {
+        // `mi..foto.html` contiene ".." pero no es traversal: debe resolverse.
+        let dir = std::env::temp_dir().join(format!("tw-preview-dots-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("mi..foto.html"), "x").unwrap();
+        assert!(resolve_preview_path(&dir, "/mi..foto.html").is_some());
+        // Los segmentos . y .. siguen rechazándose.
+        assert!(resolve_preview_path(&dir, "/./x.html").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saves_recovery_atomically() {
+        let dir = std::env::temp_dir().join(format!("tw-recovery-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        save_recovery(dir.to_str().unwrap().to_string(), "autosave.json".into(), "{}".into()).unwrap();
+        assert_eq!(read_recovery(dir.to_str().unwrap().to_string(), "autosave.json".into()).unwrap(), "{}");
+        // Sobrescribir deja el contenido nuevo completo (no un Temporal a medias).
+        save_recovery(dir.to_str().unwrap().to_string(), "autosave.json".into(), "{\"a\":1}".into()).unwrap();
+        assert_eq!(read_recovery(dir.to_str().unwrap().to_string(), "autosave.json".into()).unwrap(), "{\"a\":1}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     fn serves_known_mime_types() {
         assert_eq!(mime_for_preview(Path::new("a.html")), "text/html; charset=utf-8");
         assert_eq!(mime_for_preview(Path::new("a.css")), "text/css; charset=utf-8");
@@ -728,25 +776,35 @@ fn optimize_asset(
     }
 
     let mut buffer = std::io::Cursor::new(Vec::new());
-    if convert_webp {
-        let encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut buffer);
-        img.write_with_encoder(encoder)
-            .map_err(|e| format!("WebP encode failed: {e}"))?;
-    } else {
-        match image::guess_format(&original_bytes) {
-            Ok(image::ImageFormat::Png) => {
-                use image::codecs::png::{CompressionType, PngEncoder};
-                let encoder =
-                    PngEncoder::new_with_quality(&mut buffer, CompressionType::Best, image::codecs::png::FilterType::Adaptive);
-                img.write_with_encoder(encoder)
-                    .map_err(|e| format!("PNG encode failed: {e}"))?;
-            }
-            _ => {
-                let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buffer, quality);
-                img.write_with_encoder(encoder)
-                    .map_err(|e| format!("JPEG encode failed: {e}"))?;
-            }
+    match image::guess_format(&original_bytes) {
+        Ok(image::ImageFormat::Png) => {
+            use image::codecs::png::{CompressionType, PngEncoder};
+            let encoder =
+                PngEncoder::new_with_quality(&mut buffer, CompressionType::Best, image::codecs::png::FilterType::Adaptive);
+            img.write_with_encoder(encoder)
+                .map_err(|e| format!("PNG encode failed: {e}"))?;
         }
+        Ok(image::ImageFormat::Jpeg) => {
+            let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buffer, quality);
+            img.write_with_encoder(encoder)
+                .map_err(|e| format!("JPEG encode failed: {e}"))?;
+        }
+        // GIF/WebP/AVIF/etc.: re-codificarlos in situ cambiaría el codec real
+        // del archivo sin cambiar su extensión (un .gif acabaría conteniendo
+        // bytes JPEG). Solo se permiten cuando el destino es WebP (archivo
+        // nuevo con su propia extensión).
+        Ok(_) if convert_webp => {
+            let encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut buffer);
+            img.write_with_encoder(encoder)
+                .map_err(|e| format!("WebP encode failed: {e}"))?;
+        }
+        Ok(_) => {
+            return Err(
+                "This format cannot be optimized in place; enable \u{201c}Convert to WebP\u{201d} instead."
+                    .into(),
+            );
+        }
+        Err(e) => return Err(format!("Cannot determine the image format of {file_name}: {e}")),
     }
 
     let new_bytes = buffer.into_inner();
@@ -833,6 +891,33 @@ mod optimize_tests {
         fs::create_dir_all(dir.join("assets")).unwrap();
         let result = optimize_asset(dir.to_str().unwrap().to_string(), "../secret.png".into(), 75, false);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn refuses_to_reencode_a_gif_in_place() {
+        // Regresión: un GIF optimizado in situ se re-codificaba como JPEG pero
+        // conservaba la extensión .gif (codec real distinto del declarado).
+        use image::codecs::gif::GifEncoder;
+        use image::{Rgba, RgbaImage};
+        let dir = std::env::temp_dir().join(format!("tw-opt-gif-{}", std::process::id()));
+        fs::create_dir_all(dir.join("assets")).unwrap();
+        let mut img = RgbaImage::new(8, 8);
+        for (_, _, pixel) in img.enumerate_pixels_mut() {
+            *pixel = Rgba([10, 20, 30, 255]);
+        }
+        let file = std::fs::File::create(dir.join("assets/anim.gif")).unwrap();
+        GifEncoder::new(file).encode(img.as_raw(), 8, 8, image::ExtendedColorType::Rgba8).unwrap();
+
+        let result = optimize_asset(dir.to_str().unwrap().to_string(), "anim.gif".into(), 75, false);
+        assert!(result.is_err(), "in-place GIF re-encode must be rejected");
+        // El archivo original sigue intacto y siendo un GIF válido.
+        let bytes = fs::read(dir.join("assets/anim.gif")).unwrap();
+        assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Gif);
+
+        // Convertir a WebP sí está permitido (archivo nuevo).
+        let webp = optimize_asset(dir.to_str().unwrap().to_string(), "anim.gif".into(), 75, true).unwrap();
+        assert_eq!(webp.new_file_name.as_deref(), Some("anim.webp"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 

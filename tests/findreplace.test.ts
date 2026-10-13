@@ -68,6 +68,17 @@ describe("find & replace", () => {
     expect(result.replacements).toBe(0);
     expect(project.pages[0]!.root.children[0]!.classes).toEqual(["p-4"]);
   });
+
+  it("treats $ sequences in the replacement as literal text", () => {
+    // Regresión INC-12: con reemplazo por cadena, `$&`/`$1` del texto de
+    // reemplazo se interpretaban como patrones y corrompían el resultado.
+    const p = projectWith('<div class="p-4"></div>');
+    const { project } = findReplaceInProject(p, {
+      query: "p-4", replace: "[$&|$1]", scope: "project", pageId: null,
+      matchCase: false, wholeToken: true,
+    });
+    expect(project.pages[0]!.root.children[0]!.classes).toEqual(["[$&|$1]"]);
+  });
 });
 
 describe("component files", () => {

@@ -156,6 +156,10 @@ export function Canvas() {
 
   /** Full (re)render of the iframe document. */
   const fullRender = useCallback(() => {
+    // Los blob: de previsualizaciones anteriores ya no los referencia nadie:
+    // revocarlos evita fugas de memoria en sesiones largas de edición.
+    for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
+    blobUrlsRef.current = [];
     const state = useStore.getState();
     const activePage = state.activePage();
     if (!activePage || !state.project) return;
@@ -251,6 +255,14 @@ export function Canvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bodyHtml, page, post]);
 
+  // Liberar los blob: de previsualización al desmontar el lienzo.
+  useEffect(() => {
+    return () => {
+      for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
+      blobUrlsRef.current = [];
+    };
+  }, []);
+
   // ---- messages from the iframe ----
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -340,9 +352,13 @@ export function Canvas() {
           const node = findNode(page.root, target.id);
           if (!node) return;
           if (drag.kind === "user") {
-            // Project components can go anywhere valid.
+            // Los componentes del proyecto pueden ir a cualquier sitio válido:
+            // validamos contra la etiqueta raíz real de la definición (antes se
+            // asumía siempre "div", dejando pasar componentes con otra raíz).
+            const def = state.project?.components.find((c) => c.id === drag.componentId);
+            const rootTag = def?.root.tag ?? "div";
             setDropTarget({ parentId: node.id, position: { kind: "append" }, lineRect: target.rect });
-            setDrag((d) => (d ? { ...d, valid: nestingViolation(node.tag, "div") === null } : d));
+            setDrag((d) => (d ? { ...d, valid: nestingViolation(node.tag, rootTag) === null } : d));
             return;
           }
           if (drag.kind === "canvas") {
@@ -363,9 +379,14 @@ export function Canvas() {
           }
           const component = BUILTIN_COMPONENTS.find((c) => c.id === drag.componentId);
           if (!component) return;
-          // Validate the drop with a probe insertion.
+          // Validate the drop with a probe insertion. Además del contenido del
+          // nodo destino, validamos la etiqueta raíz del componente contra el
+          // padre EFECTIVO (para before/after es el padre del destino); si no,
+          // soltar junto a un <li> dentro de <ul> insertaba un <div> inválido.
           const probe = probeInsertion(page.root, node, target.position);
-          const valid = probe.valid;
+          const parentNode = findNode(page.root, probe.parentId);
+          const rootTag = htmlRootTag(component.html);
+          const valid = parentNode ? nestingViolation(parentNode.tag, rootTag) === null : probe.valid;
           setDropTarget({
             parentId: probe.parentId,
             position: probe.position,
@@ -829,6 +850,12 @@ export function Canvas() {
 
 function componentName(id: string): string {
   return BUILTIN_COMPONENTS.find((c) => c.id === id)?.name ?? "Element";
+}
+
+/** Etiqueta raíz de la plantilla HTML de un componente de biblioteca. */
+function htmlRootTag(html: string): string {
+  const m = html.match(/<([a-z0-9-]+)/i);
+  return m ? m[1]!.toLowerCase() : "div";
 }
 
 

@@ -40,7 +40,9 @@ function replaceIn(
   }
   // Case-insensitive replace via regex with escaped needle.
   const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return haystack.replace(new RegExp(escaped, "gi"), replacement);
+  // Función de reemplazo: si no, secuencias como $& o $1 del texto de
+  // reemplazo se interpretarían como patrones y corromperían el resultado.
+  return haystack.replace(new RegExp(escaped, "gi"), () => replacement);
 }
 
 type EditorNodeLike = import("./types").EditorNode;

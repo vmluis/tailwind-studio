@@ -144,6 +144,23 @@ describe("export helpers", () => {
     const min = minifyCss("/* c */ .a {\n  color: red;\n}\n.b { color: blue }");
     expect(min).toBe(".a{color:red}.b{color:blue}");
   });
+
+  it("keeps string and url() contents intact when minifying", () => {
+    // Regresión INC-08: la versión anterior colapsaba también dentro de
+    // cadenas y url(), corrompiendo valores legítimos.
+    const css =
+      'a[data-x="b, c"] { content: "hello, world"; background: url(data:image/png;base64,AA==); font-family: "My, Font", serif }';
+    const min = minifyCss(css);
+    expect(min).toContain('content:"hello, world"');
+    expect(min).toContain("url(data:image/png;base64,AA==)");
+    expect(min).toContain('"My, Font",serif');
+    expect(min).toContain('a[data-x="b, c"]');
+  });
+
+  it("keeps descendant selectors and media queries readable", () => {
+    const min = minifyCss("@media (min-width: 40rem) { .a .b > .c { color: red } }");
+    expect(min).toBe("@media (min-width: 40rem){.a .b>.c{color:red}}");
+  });
 });
 
 describe("store editing flows", () => {
@@ -201,6 +218,20 @@ describe("store editing flows", () => {
     state.detachInstance(instance.id);
     const after = useStore.getState().activePage()!;
     expect(after.root.children.find((c) => c.id === instance.id)?.componentInstanceId).toBeUndefined();
+  });
+
+  it("refuses to insert block elements into phrasing-only parents", () => {
+    // Regresión INC-05: la inserción no validaba el modelo de contenido y
+    // creaba HTML inválido en silencio (p. ej. un <div> dentro de <p>).
+    const state = useStore.getState();
+    state.newProject("Nesting");
+    state.insertHtml("<p>texto</p>", undefined, { kind: "append" });
+    const pId = useStore.getState().selectedIds[0]!;
+    const before = useStore.getState().activePage()!.root.children[0]!.children.length;
+    useStore.getState().insertHtml("<div>bloque</div>", pId, { kind: "append" });
+    const after = useStore.getState().activePage()!.root.children[0]!.children.length;
+    expect(after).toBe(before); // inserción rechazada
+    expect(useStore.getState().statusMessage?.kind).toBe("error");
   });
 
   it("edits raw html back into the document", () => {
@@ -276,6 +307,22 @@ describe("export extras", () => {
     expect(wrapped).toContain("<!-- Start: Hero -->");
     expect(wrapped).toContain("<!-- End: Hero -->");
     expect(wrapped).not.toContain("data-tw-id");
+  });
+
+  it("sanitizes labels that would break out of the export comment", () => {
+    // Regresión INC-07: una etiqueta con `-->` cerraba el comentario e
+    // inyectaba marcado en el sitio exportado.
+    const project = createProject("Evil Labels");
+    const { nodes } = parseFragment("<section><h1>Hi</h1></section>");
+    project.pages[0]!.root.children = nodes;
+    project.pages[0]!.root.children[0]!.label = "Hero --> <script>alert(1)</script>";
+    const html = serializeBodyContent(project.pages[0]!.root, { includeIds: true });
+    const wrapped = wrapLabels(project.pages[0]!.root, html).replace(/ data-tw-id="[^"]*"/g, "");
+    // La etiqueta no puede contener `-->`, así que el comentario queda cerrado
+    // por nuestro propio marcador y el script aparece solo como texto.
+    expect(wrapped).not.toMatch(/<!-- Start: Hero --> <script>/);
+    expect(wrapped.match(/-->/g)?.length).toBe(2); // exactamente Start + End
+    expect(wrapped).not.toContain("<script>"); // el marcado nunca entra en la exportación
   });
 
   it("rewrites asset paths to root-absolute", () => {

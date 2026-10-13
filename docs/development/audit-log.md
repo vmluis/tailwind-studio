@@ -1,0 +1,166 @@
+# Registro de incidencias — auditoría integral (rama `auditoria-correccion-integral`)
+
+Metodología: cada incidencia se clasifica como **Confirmada** (evidencia en código o
+prueba reproducible), **Probable** (indicios sólidos sin verificación concluyente),
+**Falso positivo** o **No concluyente**. Prioridades P0–P3. Una incidencia solo pasa a
+「Corregida」 con typecheck + tests en verde.
+
+Línea base verificada antes de tocar código: `pnpm typecheck` limpio,
+`pnpm test` 133/133 OK, `cargo check` OK (Rust).
+
+Estado de los e2e en este entorno (verificado comparando con `main` en un
+worktree): 71 pasan y 7 fallan DE FORMEA PREEXISTENTE (app-ui en chromium y
+webkit, m7-features «variant chips» en ambos, export-render en webkit y los
+ficheros de depuración `zz-*.test.ts`). No son regresiones de esta auditoría.
+
+---
+
+## P1 — Alta
+
+### INC-01 · Los controles de inspector con palabras clave generan clases Tailwind inválidas
+- **Estado:** Corregida (prueba reproducible: 10 de 11 probes fallaban antes).
+- **Archivo:** `src/core/specs.ts` (familias sin `prefixMap` cuyas utilidades sí
+  necesitan prefijo) + `src/core/inspector.ts` (`buildUtilityBase`).
+- **Causa raíz:** `buildUtilityBase` devuelve el sufujo suelto cuando la spec no tiene
+  `prefixMap`. Specs afectadas: `cursor` (→ `pointer`), `listStyle` (→ `none`),
+  `whitespace`, `transitionTiming` (→ `in` en vez de `ease-in`), `bgGradient`
+  (→ `to-t` en vez de `bg-linear-to-t`), `bgSize`, `bgPosition`, `bgRepeat`,
+  `borderStyle`, `verticalAlign`, `objectFit`, `objectPosition`, `transition`
+  (valor `none`).
+- **Impacto:** el control existe, se puede usar y produce una clase que Tailwind no
+  reconoce → el ajuste no tiene ningún efecto visual. Viola la regla del proyecto
+  「todo control debe funcionar」.
+- **Corrección:** dar `prefixMap: { all: "<prefijo>" }` a esas specs (misma mecánica
+  que ya usa `overflow`), de modo que el sufujo se componga correctamente.
+
+### INC-02 · Text Decoration genera `underline-underline` y no lee `underline`
+- **Estado:** Corregida.
+- **Archivo:** `src/core/specs.ts` (spec `textDecoration`).
+- **Causa raíz:** la spec combina `prefixMap` por lado (`line → underline`) con
+  keywords cuyo sufujo repite el prefijo; `buildUtilityBase` concatena
+  prefijo + sufujo → `underline-underline`. Además `tokenBelongsToSpec` rechaza el
+  token correcto `underline` (sufujo vacío en un lado distinto de "all"), así que el
+  inspector tampoco muestra el valor actual.
+- **Corrección:** eliminar `prefixMap`; usar keywords con sufujo = clase completa
+  (`none → no-underline`, `underline → underline`, …). Desaparece el selector de lado.
+
+### INC-03 · Border Color borra el ancho y el estilo del borde
+- **Estado:** Corregida.
+- **Archivo:** `src/core/specs.ts` (`borderColor.matchBase`).
+- **Causa raíz:** `matchBase` acepta cualquier token `border-*` como color:
+  `border-2` (ancho) y `border-solid` (estilo) 「pertenecen」 a la spec de color, y
+  `writeProperty` elimina los tokens que pertenecen → cambiar el color destruye ancho
+  y estilo. Además, al no comprobar primero los prefijos largos,
+  `border-x-red-500` se lee como color `x-red-500`.
+- **Corrección:** comprobar prefijos de más largo a más corto y excluir sufujos
+  numéricos (anchos) y los sufujos de estilo (`solid|dashed|dotted|double|none`).
+
+### INC-04 · Background Color borra tamaño/posición/repetición del fondo
+- **Estado:** Corregida.
+- **Archivo:** `src/core/specs.ts` (`bgColor.matchBase`).
+- **Causa raíz:** misma familia que INC-03: `bg-cover`, `bg-center`, `bg-no-repeat`,
+  `bg-fixed`… se interpretan como colores y se borran al aplicar un color.
+- **Corrección:** excluir en `matchBase` los sufujos de size/position/repeat/attachment.
+
+## P2 — Media
+
+### INC-05 · El arrastrar-y-soltar puede crear HTML no válido
+- **Estado:** Corregida (lectura de código; el validador `nestingViolation` existe
+  pero la ruta de inserción no lo usaba).
+- **Archivos:** `src/ui/Canvas.tsx` (`probeInsertation`/`dndTarget`),
+  `src/state/store.ts` (`insertHtml`).
+- **Causa raíz:** para posiciones before/after el probe devuelve `valid: true` sin
+  mirar el contenido del padre efectivo; `insertNode` no valida. Soltar un componente
+  junto a un `<li>` dentro de `<ul>` inserta un `<div>` huérfano en la lista.
+- **Corrección:** validar la inserción contra el padre efectivo (biblioteca,
+  componentes de usuario y pegar/insertar desde paleta) y mostrar el indicador
+  inválido + mensaje de estado en lugar de insertar en silencio.
+
+### INC-06 · 「Optimize」 corrompe GIF/WebP/AVIF (escribe JPEG con otra extensión)
+- **Estado:** Corregida (lectura de `optimize_asset`; el botón está disponible para
+  cualquier asset en el panel de archivos).
+- **Archivo:** `src-tauri/src/lib.rs` (`optimize_asset`).
+- **Causa raíz:** para formatos distintos de PNG se usa el encoder JPEG y se escribe
+  sobre el archivo original (`target_path == path`): un `.gif` acaba conteniendo
+  bytes JPEG.
+- **Corrección:** solo PNG/JPEG se re-codifican in situ; otros formatos devuelven
+  error aconsejando la conversión a WebP (que sí genera archivo nuevo).
+
+### INC-07 · Inyección de marcado en exportaciones vía etiquetas de elemento
+- **Estado:** Corregida.
+- **Archivo:** `src/core/export.ts` (`wrapLabels`).
+- **Causa raíz:** `node.label` se interpola sin sanear dentro de un comentario HTML
+  `<!-- Start: X -->`; una etiqueta que contenga `-->` cierra el comentario e inyecta
+  marcado en el sitio exportado. Las etiquetas viajan en los `.tws`/`.twcomp`
+  compartibles.
+- **Corrección:** colapsar any racha de 2+ guiones en la etiqueta antes de emitirla.
+
+### INC-08 · `minifyCss` puede corromper valores con comillas/url()
+- **Estado:** Corregida (la regex `\s*([{}:;,>~+])\s*` también actuaba dentro de
+  cadenas y `url(...)`: `content: "a, b"` → `content:"a,b"`).
+- **Archivo:** `src/core/export.ts` (`minifyCss`).
+- **Corrección:** minificador con escáner que respeta cadenas, comentarios y
+  paréntesis (`url()`, `calc()`, `@media`). Tests nuevos.
+
+### INC-09 · Cerrar ventana con cambios sin guardar pierde el trabajo
+- **Estado:** Corregida (menú Archivo → Cerrar).
+- **Archivo:** `src/App.tsx` (caso `close-window`).
+- **Causa raíz:** el menú Archivo → Cerrar cierra sin confirmación ni guardado; en un
+  proyecto nunca guardado (`projectDir == null`) el autosave ni siquiera actúa, así
+  que el trabajo se pierde sin posibilidad de recuperación.
+- **Corrección:** confirmar (Guardar / Descartar / Cancelar) en el manejador del menú.
+  Limitación conocida: el botón rojo nativo sigue cerrando directo (mitigación:
+  autosave + diálogo de recuperación). Se documenta en known-limitations.
+
+### INC-10 · Exportar con la página de inicio oculta puede no generar `index.html`
+- **Estado:** Corregida (la UI permite ocultar cualquier página desde Ajustes;
+  `exportProject` solo marcaba `isHome` si `homepageId` apuntaba a visible).
+- **Archivo:** `src/core/export.ts`.
+- **Corrección:** resolver la portada a la primera página visible cuando la
+  configurada esté oculta, y avisar en el informe de exportación.
+
+## P3 — Baja
+
+### INC-11 · Fuga de blob URLs en el lienzo en modo previsualización
+- **Estado:** Corregida. `src/ui/Canvas.tsx`.
+- **Corrección:** revocar las anteriores en cada render completo y al desmontar.
+
+### INC-12 · Buscar/Reemplazar interpreta `$1`, `$&`… en el texto de reemplazo
+- **Estado:** Corregida. `replaceIn` usa función de reemplazo.
+
+### INC-13 · `save_recovery` no es atómico
+- **Estado:** Corregida. Escritura tmp + rename, igual que `write_text_file`.
+
+### INC-14 · `resolve_preview_path` rechaza nombres legítimos con `..` interno
+- **Estado:** Corregida. Comprobación por componentes (`.` / `..`).
+
+### INC-15 · Rama muerta en `nestingViolation` para nodos de texto/comentario
+- **Estado:** Corregida. Una sola salida documentada.
+
+### INC-16 · `write_export_files` podía escribir fuera del destino vía symlink
+- **Estado:** Corregida. **Probable** originalmente (requería un symlink previo
+  dentro del destino), ahora se comprueba el padre canónico tras crear los
+  directorios. `src-tauri/src/lib.rs`.
+
+### INC-17 · Pegar/insertar instancia de componente sin validar anidamiento
+- **Estado:** Corregida. Se amplía INC-05 a `paste` e `insertComponentInstance`
+  (mismo modelo de contenido, mismo mensaje de error).
+
+---
+
+## Falsos positivos / decisiones de no cambio
+
+- **FP-01 · `insertHtml`/`importHtmlFiles` parecen descartar el resultado:** el
+  pipeline de importación muta `project` in situ (`project.pages.push`), de modo que
+  el `set({ project: { ...project } })` del store sí conserva las páginas nuevas.
+  Verificado leyendo `src/core/import.ts`.
+- **FP-02 · `x === page.root` siempre falso tras `cloneNode`:** no es un bug: provoca
+  objetos de página nuevos (identidad inmutable), nunca datos perdidos.
+- **FP-03 · `extraConflicts` sin uso:** campo declarado y usado una sola vez en
+  `borderWidth`; no tiene consumidor. Se deja documentado en specs como reserva
+  (eliminarlo cambiaría la interfaz pública de `UtilitySpec` sin beneficio).
+- **FP-04 · `percent_decode` con `i + 2 < bytes.len()`:** la condición exige los dos
+  dígitos hexadecimales completos; es correcta.
+- **FP-05 · `headExtras` se emiten verbatim en la exportación:** es el comportamiento
+  de importación documentado (「non-managed head elements preserved verbatim」).
+  Riesgo residual aceptado y listado en known-limitations.

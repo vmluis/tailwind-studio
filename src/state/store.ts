@@ -775,6 +775,19 @@ export const useStore = create<AppState>((set, get) => {
       const { nodes } = parseFragment(html);
       if (nodes.length === 0) return;
       const targetId = parentId ?? defaultInsertParent(page.root, get().selectedIds);
+      // Modelo de contenido: rechazar inserciones que produzcan HTML inválido
+      // (p. ej. un <div> dentro de <p> o junto a un <li> de una lista) con un
+      // mensaje claro, en lugar de crear estructura corrupta en silencio.
+      const parent = findById(page.root, targetId);
+      if (parent) {
+        for (const node of nodes) {
+          const violation = canDropInto(parent, node);
+          if (violation) {
+            get().setStatus(violation, "error");
+            return;
+          }
+        }
+      }
       mutatePage(`Insert ${nodes[0]?.tag ?? "element"}`, (root) => {
         let next = root;
         let pos = position ?? { kind: "append" as const };
@@ -908,6 +921,18 @@ export const useStore = create<AppState>((set, get) => {
       const page = get().activePage();
       if (!page || clipboard.length === 0) return;
       const targetId = parentId ?? defaultInsertParent(page.root, get().selectedIds);
+      // Modelo de contenido: el portapapeles puede contener estructuras que no
+      // caben en el destino elegido (p. ej. una tabla dentro de <p>).
+      const pasteParent = findById(page.root, targetId);
+      if (pasteParent) {
+        for (const node of clipboard) {
+          const violation = canDropInto(pasteParent, node);
+          if (violation) {
+            get().setStatus(`Cannot paste here: ${violation}`, "error");
+            return;
+          }
+        }
+      }
       const clones = clipboard.map((n) => cloneNode(n));
       mutatePage("Paste", (root) => {
         let next = root;
@@ -1332,6 +1357,16 @@ export const useStore = create<AppState>((set, get) => {
       }
       instance.attrs["data-twprops"] = JSON.stringify(props);
       const targetId = parentId ?? defaultInsertParent(page.root, get().selectedIds);
+      // Modelo de contenido: la definición del componente puede tener una raíz
+      // que no quepa en el destino (p. ej. una tabla dentro de <p>).
+      const insertParent = findById(page.root, targetId);
+      if (insertParent) {
+        const violation = canDropInto(insertParent, instance);
+        if (violation) {
+          get().setStatus(`Cannot insert here: ${violation}`, "error");
+          return;
+        }
+      }
       mutatePage(`Insert ${def.name}`, (root) => insertNode(root, targetId, instance, { kind: "append" }));
       set({ selectedIds: [instance.id] });
     },

@@ -156,13 +156,6 @@ const TEXT_TRANSFORM_KEYWORDS: KeywordOption[] = [
   { value: "normal-case", suffix: "normal-case" },
 ];
 
-const TEXT_DECORATION_KEYWORDS: KeywordOption[] = [
-  { value: "underline", suffix: "underline" },
-  { value: "overline", suffix: "overline" },
-  { value: "line-through", suffix: "line-through" },
-  { value: "no-underline", suffix: "no-underline" },
-];
-
 const TEXT_WRAP_KEYWORDS: KeywordOption[] = [
   { value: "wrap", suffix: "wrap" },
   { value: "nowrap", suffix: "nowrap" },
@@ -296,6 +289,18 @@ const ASPECT_KEYWORDS: KeywordOption[] = [
 // ---------------------------------------------------------------------------
 // The spec table
 // ---------------------------------------------------------------------------
+
+// Sufijos de border-style: borderColor debe excluirlos para no tratar
+// `border-solid` como un color (y borrarlo al aplicar color).
+const BORDER_STYLE_SUFFIXES = new Set(["solid", "dashed", "dotted", "double", "none"]);
+
+// Sufijos de background-size/position/repeat/attachment: bgColor debe
+// excluirlos para no tratar `bg-cover`, `bg-center`, `bg-fixed`… como colores.
+const BG_NON_COLOR_SUFFIXES = new Set([
+  "auto", "cover", "contain", "center", "top", "bottom", "left", "right",
+  "repeat", "no-repeat", "repeat-x", "repeat-y", "round", "space",
+  "fixed", "local", "scroll",
+]);
 
 export const UTILITY_SPECS: UtilitySpec[] = [
   // ---------------------------- Layout ----------------------------
@@ -637,12 +642,16 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "textDecoration",
     label: "Text Decoration",
     section: "typography",
-    keywords: TEXT_DECORATION_KEYWORDS,
-    prefixMap: {
-      line: "underline", overline: "overline", through: "line-through",
-      none: "no-underline",
-    },
-    defaultSide: "line",
+    // Familia sin lados: cada keyword lleva la clase completa como sufijo
+    // (`underline`, `no-underline`, …). Con un prefixMap por lado el builder
+    // concatenaba prefijo + sufijo y producía la clase inválida
+    // `underline-underline`; además el token correcto `underline` no se leía.
+    keywords: [
+      { value: "none", suffix: "no-underline" },
+      { value: "underline", suffix: "underline" },
+      { value: "overline", suffix: "overline" },
+      { value: "line-through", suffix: "line-through" },
+    ],
   },
   {
     id: "textWrap",
@@ -654,18 +663,24 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "whitespace",
     label: "Whitespace",
     section: "typography",
+    prefixMap: { all: "whitespace" },
+    defaultSide: "all",
     keywords: WHITESPACE_KEYWORDS,
   },
   {
     id: "listStyle",
     label: "List Style",
     section: "typography",
+    prefixMap: { all: "list" },
+    defaultSide: "all",
     keywords: LIST_STYLE_KEYWORDS,
   },
   {
     id: "verticalAlign",
     label: "Vertical Align",
     section: "typography",
+    prefixMap: { all: "align" },
+    defaultSide: "all",
     keywords: VERTICAL_ALIGN_KEYWORDS,
   },
 
@@ -678,8 +693,13 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     matchBase: (base) => {
       if (!base.startsWith("bg-")) return null;
       if (base === "bg-none") return "none";
-      if (base === "bg-gradient-to-t" || base === "bg-gradient-to-b" || base.startsWith("bg-linear-") || base.startsWith("bg-radial") || base.startsWith("bg-conic")) return null;
+      // Degradados: los gestiona la spec bgGradient, no son colores.
+      if (base.startsWith("bg-gradient-to-") || base.startsWith("bg-linear-") || base.startsWith("bg-radial") || base.startsWith("bg-conic")) return null;
       const suffix = base.slice(3);
+      // Excluir utilidades de tamaño/posición/repetición/adhesión: si se
+      // trataran como colores, aplicar un color de fondo las borraría
+      // (`bg-cover`, `bg-center`, `bg-no-repeat`, `bg-fixed`…).
+      if (BG_NON_COLOR_SUFFIXES.has(suffix)) return null;
       if (suffix.startsWith("[")) return parseArbitraryValue(suffix);
       return suffix;
     },
@@ -690,6 +710,10 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "bgGradient",
     label: "Gradient",
     section: "background",
+    // Tailwind v4 renombró bg-gradient-* a bg-linear-*: el prefijo forma la
+    // clase completa (`bg-linear-to-t`), si no se emitiría `to-t` suelto.
+    prefixMap: { all: "bg-linear" },
+    defaultSide: "all",
     keywords: [
       { value: "to-t", suffix: "to-t" },
       { value: "to-tr", suffix: "to-tr" },
@@ -706,6 +730,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "bgSize",
     label: "Background Size",
     section: "background",
+    prefixMap: { all: "bg" },
+    defaultSide: "all",
     keywords: [
       { value: "auto", suffix: "auto" },
       { value: "cover", suffix: "cover" },
@@ -716,6 +742,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "bgPosition",
     label: "Background Position",
     section: "background",
+    prefixMap: { all: "bg" },
+    defaultSide: "all",
     keywords: [
       { value: "center", suffix: "center" },
       { value: "top", suffix: "top" },
@@ -728,6 +756,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "bgRepeat",
     label: "Background Repeat",
     section: "background",
+    prefixMap: { all: "bg" },
+    defaultSide: "all",
     keywords: [
       { value: "repeat", suffix: "repeat" },
       { value: "no-repeat", suffix: "no-repeat" },
@@ -762,11 +792,18 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     scale: "color",
     prefixMap: BORDER_WIDTH_SIDES,
     defaultSide: "all",
+    // El prefijo border- lo comparten ancho, estilo y color. Al leer hay que
+    // probar primero los prefijos largos (border-x-red-500 no es el color
+    // "x-red-500") y descartar sufijos que son anchos (border-2) o estilos
+    // (border-solid): si no, al aplicar un color se borrarían esas clases.
     matchBase: (base) => {
-      const sides = Object.values(BORDER_WIDTH_SIDES);
+      const sides = Object.values(BORDER_WIDTH_SIDES).sort((a, b) => b.length - a.length);
       for (const s of sides) {
         if (base.startsWith(`${s}-`)) {
           const suffix = base.slice(s.length + 1);
+          if (suffix === "") return null;
+          if (/^\d+(\.\d+)?$/.test(suffix)) return null; // ancho: border-2, border-x-4
+          if (BORDER_STYLE_SUFFIXES.has(suffix)) return null; // border-solid…
           return suffix.startsWith("[") ? parseArbitraryValue(suffix) : suffix;
         }
       }
@@ -778,6 +815,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "borderStyle",
     label: "Border Style",
     section: "border",
+    prefixMap: { all: "border" },
+    defaultSide: "all",
     keywords: BORDER_STYLE_KEYWORDS,
   },
   {
@@ -850,6 +889,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "transition",
     label: "Transition",
     section: "effects",
+    prefixMap: { all: "transition" },
+    defaultSide: "all",
     keywords: TRANSITION_KEYWORDS,
   },
   {
@@ -864,6 +905,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "transitionTiming",
     label: "Easing",
     section: "effects",
+    prefixMap: { all: "ease" },
+    defaultSide: "all",
     keywords: [
       { value: "linear", suffix: "linear" },
       { value: "in", suffix: "in" },
@@ -923,6 +966,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "cursor",
     label: "Cursor",
     section: "other",
+    prefixMap: { all: "cursor" },
+    defaultSide: "all",
     keywords: CURSOR_KEYWORDS,
   },
   {
@@ -935,12 +980,16 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "objectFit",
     label: "Object Fit",
     section: "other",
+    prefixMap: { all: "object" },
+    defaultSide: "all",
     keywords: OBJECT_FIT_KEYWORDS,
   },
   {
     id: "objectPosition",
     label: "Object Position",
     section: "other",
+    prefixMap: { all: "object" },
+    defaultSide: "all",
     keywords: [
       { value: "center", suffix: "center" },
       { value: "top", suffix: "top" },

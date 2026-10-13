@@ -126,6 +126,79 @@ describe("inspector writeProperty", () => {
   });
 });
 
+// Regresión INC-01/INC-02: las familias de palabras clave deben componer la
+// clase completa; antes se emitían sufijos sueltos (`pointer`, `in`, `to-t`…)
+// o clases duplicadas (`underline-underline`).
+describe("inspector keyword families emit complete utilities", () => {
+  const cases: [string, string, string][] = [
+    ["cursor", "pointer", "cursor-pointer"],
+    ["listStyle", "none", "list-none"],
+    ["listStyle", "decimal", "list-decimal"],
+    ["whitespace", "nowrap", "whitespace-nowrap"],
+    ["transition", "none", "transition-none"],
+    ["transition", "colors", "transition-colors"],
+    ["transitionTiming", "in", "ease-in"],
+    ["transitionTiming", "in-out", "ease-in-out"],
+    ["borderStyle", "solid", "border-solid"],
+    ["bgGradient", "to-t", "bg-linear-to-t"],
+    ["bgSize", "cover", "bg-cover"],
+    ["bgPosition", "center", "bg-center"],
+    ["bgRepeat", "no-repeat", "bg-no-repeat"],
+    ["objectFit", "cover", "object-cover"],
+    ["objectPosition", "top", "object-top"],
+    ["verticalAlign", "top", "align-top"],
+    ["textDecoration", "underline", "underline"],
+    ["textDecoration", "none", "no-underline"],
+  ];
+  for (const [id, value, expected] of cases) {
+    it(`${id}: ${value} → ${expected}`, () => {
+      const spec = SPECS_BY_ID[id]!;
+      const out = writeProperty([], spec, { variants: [], side: "all", value });
+      expect(out).toEqual([expected]);
+      // Ida y vuelta: el valor debe leerse de nuevo desde la clase emitida.
+      expect(readProperty(out, spec, [], "all").value).toBe(value);
+    });
+  }
+
+  it("textDecoration reemplaza la decoración previa", () => {
+    const spec = SPECS_BY_ID["textDecoration"]!;
+    const out = writeProperty(["underline", "p-4"], spec, { variants: [], side: "all", value: "line-through" });
+    expect(out).toEqual(["p-4", "line-through"]);
+  });
+});
+
+// Regresión INC-03/INC-04: color de borde y de fondo comparten prefijo con
+// ancho/estilo/tamaño; la especificación de color no debe borrarlos.
+describe("inspector shared-prefix families", () => {
+  it("border color keeps border width and style tokens", () => {
+    const color = SPECS_BY_ID["borderColor"]!;
+    const out = writeProperty(["border-2", "border-solid", "border-red-500"], color, {
+      variants: [],
+      side: "all",
+      value: "blue-500",
+    });
+    expect(out).toEqual(["border-2", "border-solid", "border-blue-500"]);
+  });
+
+  it("border color reads sided tokens correctly", () => {
+    const color = SPECS_BY_ID["borderColor"]!;
+    expect(readProperty(["border-x-red-500"], color, [], "x").value).toBe("red-500");
+    expect(readProperty(["border-2"], color, [], "all").value).toBeNull();
+    expect(readProperty(["border-solid"], color, [], "all").value).toBeNull();
+  });
+
+  it("background color keeps size/position/repeat tokens", () => {
+    const bg = SPECS_BY_ID["bgColor"]!;
+    const out = writeProperty(["bg-cover", "bg-center", "bg-no-repeat", "bg-red-500"], bg, {
+      variants: [],
+      side: "all",
+      value: "blue-500",
+    });
+    expect(out).toEqual(["bg-cover", "bg-center", "bg-no-repeat", "bg-blue-500"]);
+    expect(readProperty(["bg-fixed"], bg, [], "all").value).toBeNull();
+  });
+});
+
 describe("history", () => {
   it("records undo/redo transactions", () => {
     const state = { count: 0 };

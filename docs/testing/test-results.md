@@ -228,3 +228,33 @@ covered by automated tests in this environment (tauri-driver not set up):
 - [ ] Export to a real folder → files on disk, "Reveal in Finder" works.
 - [ ] Recovery prompt after killing the app with unsaved changes.
 - [ ] Internal page navigation from canvas links.
+
+---
+
+## Sesión de auditoría integral (rama `auditoria-correccion-integral`)
+
+Fecha: ejecutada sobre el HEAD de `main` (35ef39d). Registro de incidencias:
+`docs/development/audit-log.md` (INC-01…INC-17 + falsos positivos).
+
+| Comprobación | Resultado | Observaciones |
+|---|---|---|
+| Typecheck (`tsc --noEmit`) | Ejecutada / OK | limpia antes y después de los cambios |
+| Unitarias (`vitest run`) | Ejecutadas / OK | 133 → **160 pasan** (27 tests nuevos de regresión: specs del inspector, envoltura de etiquetas, minificador CSS, modelo de contenido, find&replace literal, historial) |
+| Rust (`cargo test`) | Ejecutados / OK | 15 → **18 pasan** (GIF in situ rechazado, recuperación atómica, nombres con `..` interno) |
+| Rust (`cargo check`) | Ejecutado / OK | sin warnings nuevos |
+| E2E (`playwright test`) | Ejecutados / **7 fallos preexistentes** | 71 pasan. Los 7 fallos (app-ui chromium+webkit, m7-features variant chips chromium+webkit, export-render webkit, zz-*.test.ts de depuración) se reproducen IGUAL en `main` verificado por worktree: son del entorno, no regresiones |
+| Build (`vite build`) | No ejecutado | `pnpm test:e2e` arranca el servidor de Vite; el build de producción no se relanzó en esta sesión |
+
+Verificaciones específicas de las correcciones:
+- INC-01/02/03/04: 22 aserciones nuevas en `tests/classes.test.ts` (round-trip
+  escribir→leer de cada familia dekeywords; border-color y bg-color ya no
+  borran ancho/estilo/tamaño; text-decoration reemplaza sin duplicar).
+- INC-05/17: test de store que rechaza `<div>` dentro de `<p>` con mensaje de
+  error y deja el documento intacto.
+- INC-07: etiqueta con `-->` + `<script>` queda inerte dentro del comentario
+  (exactamente dos `-->` en la salida, cero marcado inyectado).
+- INC-08: `content:"hello, world"`, `url(data:…;base64,…)` y
+  `"My, Font",serif` sobreviven al minificado; `@media (min-width: 40rem){.a .b>.c{color:red}}`
+  sigue compacto.
+- INC-06: test Rust confirma que un GIF optimizado in situ sigue siendo un GIF
+  y que la operación sin WebP devuelve error.

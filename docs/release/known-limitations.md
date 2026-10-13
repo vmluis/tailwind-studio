@@ -24,6 +24,12 @@ alternative for each. Nothing here is hidden behind the UI.
 5. **Animation timeline (scroll/hover/load keyframes) not implemented.**
    Transition/transform utilities and arbitrary CSS are available; import of
    existing `@keyframes` in page CSS works.
+   → Nota de auditoría: la realidad actual es que SÍ existe un panel de
+   Animation con presets, duración/easing/iterations y triggers
+   (load/hover/focus/scroll), más un runtime exportado
+   (`assets/scroll-animations.js`). Esta entrada quedó obsoleta; se mantiene
+   solo la ausencia de una línea de tiempo multipropiedad (tipo editor de
+   vídeo), que no está implementada.
 
 ## Canvas / editing
 
@@ -33,8 +39,12 @@ alternative for each. Nothing here is hidden behind the UI.
    images can make canvas renders slower; the exported site uses real files.
 8. **Panel rearrangement between the left/right sidebars is limited to
    resizing/collapsing** (custom layout persistence is not implemented).
-9. **Component export/import as portable files** — components live inside the
-   project file; there is no `.twcomp` sharing format yet.
+9. **Component export/import as portable files** — components live inside
+   the project file; there is no `.twcomp` sharing format yet.
+   → Nota de auditoría: el formato `.twcomp` SÍ está implementado
+   (File → Components: exportar/importar con validación y renombrado de
+   colisiones). Queda como limitación real que los componentes compartidos no
+   incluyen las definiciones de animación/tokens del proyecto de origen.
 
 ## Projects / files
 
@@ -42,6 +52,11 @@ alternative for each. Nothing here is hidden behind the UI.
 10. **Project file edits by external tools are not watched** — reload the
     project (File → Open) if `project.json` changes outside the app.
 11. **Asset optimization (compression/format conversion) is not implemented.**
+    → Nota de auditoría: SÍ está implementado (re-codificado local con la caja
+    de imágenes nativa + conversión a WebP con reescritura de referencias).
+    Limitación real: solo PNG y JPEG se optimizan in situ; para GIF/WebP/AVIF
+    la app rechaza la operación en el sitio y hay que convertir a WebP (archivo
+    nuevo) para no cambiar el codec real bajo la misma extensión.
 
 
 ## Import / export
@@ -56,6 +71,13 @@ alternative for each. Nothing here is hidden behind the UI.
     an edit and the page reloads (full refresh, not HMR). CSS-hot-swap without
     a page refresh and a framework dev server are not part of the static
     pipeline.
+16. **Cerrar con el botón rojo de la ventana no pregunta por cambios sin
+    guardar.** El menú Archivo → Cerrar sí confirma y ofrece guardar, pero el
+    cierre nativo de macOS no se intercepta desde el frontend.
+    Alternativa: el autosave escribe `.recovery/autosave.json` cada 20s y el
+    diálogo de recuperación se ofrece al reabrir el proyecto (los proyectos
+    nunca guardados fuera de disco deben guardarse la primera vez antes de
+    cerrar).
 
 ## Testing
 
