@@ -258,3 +258,14 @@ Verificaciones específicas de las correcciones:
   sigue compacto.
 - INC-06: test Rust confirma que un GIF optimizado in situ sigue siendo un GIF
   y que la operación sin WebP devuelve error.
+
+### Build de producción para QA (rama `auditoria-correccion-integral`)
+**PASS** — `pnpm tauri build` (tsc + vite release + bundling macOS):
+- `src-tauri/target/release/bundle/macos/Tailwind Studio.app` (7.68 MiB, binario interno `tailwind-studio` 6.7 MiB, 13 oct 22:47)
+- `src-tauri/target/release/bundle/dmg/Tailwind Studio_0.1.0_aarch64.dmg` (5.51 MiB, 13 oct 22:47)
+- Warnings de build: solo informativos (chunk >500 kB, import dinámico inefectivo), sin errores.
+- Smoke test de lanzamiento: binario release iniciado y vivo tras 7s; única salida
+  `[INFO] tailwind-studio started; plugins initialized` en stderr, sin errores.
+- Verificación visual no posible en esta sesión (headless): cubierta por los e2e
+  de app-ui en navegador. Pendiente para QA en sesión GUI: los flujos de la
+  sección "Requires manual run".
