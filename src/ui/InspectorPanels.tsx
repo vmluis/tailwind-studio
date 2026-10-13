@@ -29,8 +29,12 @@ export function AnimationPanel() {
       if (m?.[1]) {
         const decoded = decodeAnimation(m[1]);
         if (decoded) {
-          const variant = cls.split(":")[0];
-          if (variant === "hover" || variant === "focus") decoded.trigger = variant;
+          // Read the trigger back from the LAST variant segment (a class may
+          // carry a breakpoint + state, e.g. `md:hover:animate-[...]`).
+          const segments = cls.split(":").filter((s) => s.length > 0);
+          const last = segments[segments.length - 2];
+          if (last === "hover" || last === "focus") decoded.trigger = last;
+          else decoded.trigger = "load";
           return decoded;
         }
       }

@@ -389,3 +389,37 @@ test("replay works for load and scroll animations", async ({ page }) => {
   console.log("SCROLL REPLAY STATUS:", status2.slice(-80));
   expect(status2).not.toContain("no animation to replay");
 });
+
+test("animation honors the active variant chip", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("VariantAnim");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.locator(".tw-canvas")).toBeVisible();
+  await page.getByRole("button", { name: /Hero/ }).first().click();
+  await page.waitForTimeout(1000);
+
+  const html = async (): Promise<string> =>
+    (await page.evaluate(() => document.querySelector(".cm-content")?.textContent ?? "")) ?? "";
+
+  // No variant: a plain animate-[…] class (no stray leading colon).
+  await page.frameLocator("iframe.tw-canvas-frame").locator("h1").first().click({ force: true });
+  await page.getByRole("tab", { name: "Animation" }).click();
+  await page.getByRole("button", { name: "Bounce" }).click();
+  await page.getByRole("button", { name: "Apply animation" }).click();
+  await page.waitForTimeout(800);
+  let h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
+  expect(h1Class).toContain("animate-[bounce_");
+  expect(h1Class).not.toContain(":animate-[");
+
+  // With the hover chip active: `hover:animate-[…]`.
+  await page.getByRole("tab", { name: "Design" }).click();
+  await page.locator(".tw-variants").getByRole("button", { name: "hover", exact: true }).click();
+  await page.getByRole("tab", { name: "Animation" }).click();
+  await page.getByRole("button", { name: "Pulse" }).click();
+  await page.getByRole("button", { name: "Apply animation" }).click();
+  await page.waitForTimeout(800);
+  h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
+  expect(h1Class).toContain("hover:animate-[pulse-soft_");
+  expect(h1Class).not.toContain("hover::animate");
+});

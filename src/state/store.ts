@@ -39,7 +39,7 @@ import {
   type DropPosition,
 } from "../core/tree";
 import { writeProperty } from "../core/inspector";
-import { parseClass } from "../core/classes";
+import { canonicalVariantOrder, formatClass, parseClass } from "../core/classes";
 import { TEMPLATES_BY_ID } from "../core/pageTemplates";
 import { findReplaceInProject, type FindReplaceOptions } from "../core/findReplace";
 import { parseComponentFile, serializeComponentFile } from "../core/componentFile";
@@ -980,12 +980,24 @@ export const useStore = create<AppState>((set, get) => {
         get().setStatus("Unknown animation preset.", "error");
         return;
       }
-      // Replace any existing animate-* class for this trigger, keep others.
-      const variant = config.trigger === "hover" ? "hover" : config.trigger === "focus" ? "focus" : "";
+      // The animation honors the active variant chips (breakpoint + state),
+      // combined with the trigger's own variant: e.g. md chip + hover trigger
+      // produces `md:hover:animate-[...]`.
+      const triggerVariant = config.trigger === "hover" ? "hover" : config.trigger === "focus" ? "focus" : "";
+      const chipVariants = get().activeVariants.filter((v) => v !== triggerVariant);
+      // Drop empty strings: they would render as stray ":animate-…" prefixes.
+      const allVariants = canonicalVariantOrder(
+        [...chipVariants, triggerVariant].filter((v) => v !== ""),
+      );
+      // Replace existing animate-* classes for this exact variant set; keep
+      // classes for OTHER variants (e.g. md:hover: and hover: can coexist).
       const filtered = node.classes.filter((c) => {
         const parsed = parseClass(c);
-        const variantKey = parsed.variants.join(":");
-        return !(variantKey === variant && (parsed.base === "animate-none" || parsed.base.startsWith("animate-[")));
+        const variantKey = canonicalVariantOrder(parsed.variants).join(":");
+        return !(
+          variantKey === allVariants.join(":") &&
+          (parsed.base === "animate-none" || parsed.base.startsWith("animate-["))
+        );
       });
       mutateNode(nodeId, "Apply animation", (n) => {
         delete n.attrs["data-tw-scroll-anim"];
@@ -995,7 +1007,7 @@ export const useStore = create<AppState>((set, get) => {
           n.attrs["data-tw-scroll-anim"] = encodeAnimation(config);
         } else {
           const base = `animate-[${encodeAnimation(config)}]`;
-          n.classes = [...filtered, variant ? `${variant}:${base}` : base];
+          n.classes = [...filtered, formatClass(allVariants, base)];
         }
       });
       // Ensure the keyframes exist in the project's managed CSS block.
