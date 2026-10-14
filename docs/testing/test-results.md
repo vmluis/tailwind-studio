@@ -320,3 +320,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
   en el arnés de navegador porque requiere importar assets vía Tauri): maqueta
   de la lista de assets, hover de opciones, scroll interno, tamaño por defecto
   de la imagen insertada y el selector de fondo en Design → Background.
+
+### Rebuild de producción con las mejoras de assets
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.68 MiB + DMG 5.51 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
