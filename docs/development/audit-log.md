@@ -314,3 +314,19 @@ migrar a condiciones de sondeo.
 - **Robustez**: `newProject`/`openProjectDir` ahora cierran el borrador del
   editor de componentes (invariante del store; sin eso, un nuevo proyecto
   heredaba un borrador apuntando a una definición ajena).
+
+### INC-25 · Sección Component retirada del inspector + preview sin reflejar estilos
+- **Estado:** Corregida. **Reportado por el usuario**.
+- **Sección Component retirada del menú Design** (petición expresa): la gestión
+  de componentes vive en el panel Archivos (Edit, Update instances, Insert,
+  Export, Delete) y en el editor dedicado a pantalla completa. El contenido de
+  cada instancia se edita directamente en el lienzo.
+- **El preview no reflejaba los cambios de estilo**: el servidor local de
+  previsualización enviaba `Cache-Control: no-store` SOLO en `/__version`; los
+  assets (HTML/CSS/JS) se servían sin cabeceras de caché, así que el navegador
+  los cacheaba y la recarga del live-reload mostraba el CSS antiguo. Ahora
+  **ninguna** respuesta del preview se cachea (test Rust con petición HTTP
+  real que verifica la cabecera).
+- **Fallos silenciosos del rebuild**: `rebuildPreview` tenía un `catch {}`
+  vacío; si el export fallaba, el preview quedaba obsoleto sin explicación.
+  Ahora se muestra el error en la barra de estado (sin interrumpir la edición).

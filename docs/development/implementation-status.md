@@ -143,6 +143,13 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   página ACTIVA (no siempre index.html). Si la activa está oculta y no se
   exporta, cae a la portada en lugar de un 404. Helper puro `previewStartUrl`
   con tests unitarios.
+- **Sección Component retirada del Design (INC-25)**: a petición del usuario,
+  las opciones de componente ya no están en el inspector; se gestionan desde
+  Archivos y el editor dedicado.
+- **Preview sin caché (INC-25)**: el servidor local de preview ahora envía
+  `Cache-Control: no-store` en TODOS los recursos (antes solo en /__version):
+  el navegador cacheaba el CSS y la recarga en vivo mostraba estilos antiguos.
+  Los fallos de rebuild ya no son silenciosos (avisan en la barra de estado).
 - **Sección Component + preview (INC-24)**: editar un prop funciona en
   CUALQUIER instancia (se resolvía por ids de la definición, que no coinciden
   con los de las instancias clonadas); «Update instances» propaga también el

@@ -634,19 +634,28 @@ fn serve_request(request: tiny_http::Request, root: &Path) {
         let _ = request.respond(response);
         return;
     }
+    // Sin caché en NINGÚN recurso: si el navegador cachea el CSS/HTML, la
+    // recarga del live-reload muestra los estilos antiguos (regé reportada:
+    // los cambios no se reflejaban en la previsualización).
+    let no_store = tiny_http::Header::from_bytes(&b"Cache-Control"[..], b"no-store").unwrap();
     let resolved = resolve_preview_path(root, &url);
     let response = match resolved {
         Some(path) => match fs::read(&path) {
             Ok(bytes) => {
                 let mime = mime_for_preview(&path);
-                tiny_http::Response::from_data(bytes).with_header(
-                    tiny_http::Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap(),
-                )
+                tiny_http::Response::from_data(bytes)
+                    .with_header(
+                        tiny_http::Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap(),
+                    )
+                    .with_header(no_store)
             }
             Err(_) => tiny_http::Response::from_data(b"500 Internal Server Error".to_vec())
-                .with_status_code(500),
+                .with_status_code(500)
+                .with_header(no_store),
         },
-        None => tiny_http::Response::from_data(b"404 Not Found".to_vec()).with_status_code(404),
+        None => tiny_http::Response::from_data(b"404 Not Found".to_vec())
+            .with_status_code(404)
+            .with_header(no_store),
     };
     let _ = request.respond(response);
 }
@@ -712,6 +721,29 @@ mod preview_tests {
         assert!(resolve_preview_path(&dir, "/mi..foto.html").is_some());
         // Los segmentos . y .. siguen rechazándose.
         assert!(resolve_preview_path(&dir, "/./x.html").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn serves_assets_without_caching() {
+        // Regresión: sin Cache-Control el navegador cacheaba el CSS del
+        // preview y la recarga en vivo mostraba estilos antiguos.
+        let dir = std::env::temp_dir().join(format!("tw-preview-cache-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("index.html"), "<h1>hi</h1>").unwrap();
+        let port = 41999;
+        start_preview_server(dir.to_str().unwrap().to_string(), port).unwrap();
+        // Petición HTTP cruda (sin dependencias de cliente).
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        stream
+            .write_all(b"GET /index.html HTTP/1.0\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.to_lowercase().contains("cache-control: no-store"), "respuesta: {response}");
+        assert!(response.contains("<h1>hi</h1>"));
+        stop_preview_server(port).unwrap();
         let _ = fs::remove_dir_all(&dir);
     }
 

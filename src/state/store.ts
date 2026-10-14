@@ -2209,8 +2209,13 @@ export const useStore = create<AppState>((set, get) => {
           listDir: exportInvoke.listDir,
         });
         await invoke("bump_preview_version");
-      } catch {
-        // Live reload is best-effort; never disturb editing.
+      } catch (err) {
+        // La recarga en vivo no debe interrumpir la edición, pero un fallo
+        // silencioso deja el preview obsoleto sin explicación: se avisa.
+        get().setStatus(
+          `Preview did not update: ${err instanceof Error ? err.message : String(err)}`,
+          "error",
+        );
       }
     },
 

@@ -433,3 +433,8 @@ verificado el helper de URL por unitarios y el flujo en la app empaquetada
 ### Rebuild de producción — INC-24 (component props + preview)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Retirada de Component del Design + preview sin caché (INC-25)
+**PASS** — test Rust nuevo (`serves_assets_without_caching`, petición HTTP real
+al servidor de preview) que verifica `Cache-Control: no-store` en los assets.
+203 unitarias, 84/84 e2e, 19 tests Rust en verde.

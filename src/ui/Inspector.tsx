@@ -108,8 +108,10 @@ function DesignTab() {
         </div>
       ) : null}
 
+      {/* La sección de componentes se retiró del inspector a petición del
+          usuario: su gestión vive en el panel Archivos (editar, actualizar
+          instancias, insertar, exportar) y en el editor dedicado. */}
       <ContentSection node={node} />
-      <ComponentSection node={node} />
 
       <VariantChips node={node} />
 
@@ -294,46 +296,6 @@ function resolveAssetUrl(src: string): string {
 
 
 // ---------------------------------------------------------------------------
-
-function ComponentSection({ node }: { node: EditorNode | null }) {
-  const project = useStore((s) => s.project);
-  if (!node?.componentInstanceId || !project) return null;
-  const def = project.components.find((c) => c.id === node.componentInstanceId);
-  if (!def) return null;
-
-  let props: Record<string, string> = {};
-  try {
-    props = JSON.parse(node.attrs["data-twprops"] ?? "{}") as Record<string, string>;
-  } catch {
-    props = {};
-  }
-
-  return (
-    <Section title={`Component: ${def.name}`} defaultOpen>
-      <div className="tw-component-instance">
-        {def.props.map((prop) => (
-          <Field key={prop.id} label={prop.name}>
-            <TextInput
-              value={props[prop.id] ?? prop.defaultValue}
-              onChange={(v) => {
-                useStore.getState().setComponentPropValue(node.id, prop.id, v);
-              }}
-            />
-          </Field>
-        ))}
-        {def.props.length === 0 ? <p className="tw-inspector-hint">This component has no editable properties.</p> : null}
-        <div className="tw-component-actions">
-          <button className="tw-button" onClick={() => useStore.getState().syncComponentInstances(def.id)}>
-            Update all instances
-          </button>
-          <button className="tw-button tw-button-ghost" onClick={() => useStore.getState().detachInstance(node.id)}>
-            Detach
-          </button>
-        </div>
-      </div>
-    </Section>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Spec rows
