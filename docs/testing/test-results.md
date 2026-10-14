@@ -352,3 +352,7 @@ chromium y webkit. Como la app guarda la instancia en ejecución tras un rebuild
 la misma acción a las acciones de cada fila del outline (hover → «Create
 component from this element»), compartiendo la lógica con la cabecera.
 Cobertura: `e2e/outline.spec.ts` ahora prueba ambos accesos (8/8).
+
+### Rebuild de producción — acción por fila del outline
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
