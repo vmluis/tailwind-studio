@@ -406,3 +406,10 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 ### Rebuild de producción — e2e al 100% (INC-23)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr. **84/84 e2e en verde.**
+
+### Icono de aplicación regenerado desde tailwindStudioIcon.icon
+**PASS** — el paquete `.icon` (Icon Composer) contiene el logo a 512×512; se
+extrajo, se escaló a 1024×1024 y se regeneró todo el conjunto con
+`pnpm tauri icon`. Iconos innecesarios para una app solo-macOS eliminados
+(android/, ios/, 64x64.png, .DS_Store). Bundle reconstruido con el nuevo
+`icon.icns` incrustado; smoke test de lanzamiento OK.
