@@ -385,3 +385,10 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 ### Rebuild de producción — editor de componentes
 **PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Higiene de exportación (INC-21) + rebuild de producción
+**PASS** — el e2e de exportación ahora siembra una instancia de componente real y
+comprueba que `data-twprops` desaparece del HTML exportado mientras
+`data-tw-scroll-anim` y `assets/scroll-animations.js` se mantienen (verificado
+que falla con el filtro antiguo, reproduciendo la fuga exacta reportada).
+Bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB); smoke test OK.
