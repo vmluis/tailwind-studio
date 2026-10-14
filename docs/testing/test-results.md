@@ -413,3 +413,11 @@ extrajo, se escaló a 1024×1024 y se regeneró todo el conjunto con
 `pnpm tauri icon`. Iconos innecesarios para una app solo-macOS eliminados
 (android/, ios/, 64x64.png, .DS_Store). Bundle reconstruido con el nuevo
 `icon.icns` incrustado; smoke test de lanzamiento OK.
+
+### Icono adaptativo claro/oscuro
+**PASS** — Tauri no admite iconos por apariencia (`.icns` = un solo conjunto;
+`tauri.conf.json` = una lista). Los dos logos de origen son blanco y negro
+sobre transparente (96%): invisibles en uno de los dos modos. Icono final:
+logo blanco sobre el degradado de marca cielo→índigo con fondo squircle
+redondeado y sombra suave (1024×1024 → `pnpm tauri icon`). Bundle reconstruido
+con el nuevo `icon.icns`; smoke test OK.
