@@ -29,7 +29,7 @@ const STATE_VARIANTS = new Set([
   "autofill", "open",
 ]);
 
-const BREAKPOINT_NAMES = new Set(["sm", "md", "lg", "xl", "2xl", "3xl"]);
+export const BREAKPOINT_NAMES = new Set(["sm", "md", "lg", "xl", "2xl", "3xl"]);
 
 const KNOWN_VARIANTS = new Set([...STATE_VARIANTS, ...BREAKPOINT_NAMES]);
 

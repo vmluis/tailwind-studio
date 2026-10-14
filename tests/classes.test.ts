@@ -74,6 +74,30 @@ describe("inspector writeProperty", () => {
     expect(classes).not.toContain("p-4");
   });
 
+  it("replaces the same property at other breakpoints (one value per property)", () => {
+    // Regresión de los chips de variante: escribir en md debe reemplazar el
+    // valor de la MISMA propiedad en sm (no apilar sm:p-2 + md:p-3).
+    const padding = SPECS_BY_ID["padding"]!;
+    let classes = writeProperty([], padding, { variants: ["sm"], side: "all", value: "2" });
+    expect(classes).toEqual(["sm:p-2"]);
+    classes = writeProperty(classes, padding, { variants: ["md"], side: "all", value: "3" });
+    expect(classes).toEqual(["md:p-3"]);
+
+    // Los estados se respetan: sm:hover:p-4 no se toca al escribir md:p-3.
+    classes = ["sm:hover:p-4"];
+    classes = writeProperty(classes, padding, { variants: ["md"], side: "all", value: "3" });
+    expect(classes).toEqual(["sm:hover:p-4", "md:p-3"]);
+
+    // Otras propiedades en otros breakpoints se conservan (sm:w-1/2 no es de
+    // la familia del padding, así que no se toca).
+    classes = writeProperty(["sm:w-1/2"], padding, { variants: ["md"], side: "all", value: "3" });
+    expect(classes).toEqual(["sm:w-1/2", "md:p-3"]);
+
+    // Sin breakpoint en la escritura, el comportamiento no cambia.
+    classes = writeProperty(["sm:p-2"], padding, { variants: [], side: "all", value: "4" });
+    expect(classes).toEqual(["sm:p-2", "p-4"]);
+  });
+
   it("keeps unspecific side values when setting all sides", () => {
     const padding = SPECS_BY_ID["padding"]!;
     let classes = writeProperty([], padding, { variants: [], side: "t", value: "2" });

@@ -87,7 +87,10 @@ export default function App() {
 
   // Native menu events.
   useEffect(() => {
-    const unlisten = listen<string>("menu-event", (event) => {
+    // En el arnés de navegador (sin Tauri) la API de eventos rechaza: se
+    // captura para no dejar una promesa sin manejar que ensucia la consola.
+    let unlisten: (() => void) | null = null;
+    listen<string>("menu-event", (event) => {
       const id = event.payload;
       const s = useStore.getState();
       switch (id) {
@@ -239,9 +242,15 @@ export default function App() {
         default:
           break;
       }
-    });
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {
+        // Sin Tauri (arnés de e2e en navegador): no hay menús nativos.
+      });
     return () => {
-      void unlisten.then((f) => f());
+      unlisten?.();
     };
   }, []);
 

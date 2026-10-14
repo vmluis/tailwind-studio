@@ -260,3 +260,33 @@ ficheros de depuración `zz-*.test.ts`). No son regresiones de esta auditoría.
 - **Prevención:** `tests/preview.test.ts` (página activa, oculta → index, sin
   página → index). El arranque del servidor requiere Tauri, por lo que la
   comprobación de extremo a extremo corresponde a la app empaquetada (QA).
+
+### INC-23 · Los 7 «fallos preexistentes» de e2e — causas raíz y resolución
+Auditados uno a uno (todos reproducidos en `main` vía worktree antes de tocarlos):
+
+1. **`zz-*.test.ts` (2 tests, ambos navegadores)** — cinco ficheros de depuración
+   (`zz-dnd2/3/4`, `zz-variant-debug`, `zz-variant2`) que crashean con
+   `ReferenceError: srcdoc is not defined`: eran scripts de consola para el
+   navegador, nunca convertidos en specs reales. **Eliminados** (código muerto).
+2. **`app-ui` (2 tests)** — aserción obsoleta: esperaba el marcador
+   `__twStudioCanvas` DENTRO del srcdoc, pero ADR-010 movió el bridge a un
+   script externo (`/canvas-bridge.js`). **Test actualizado** para comprobar
+   la etiqueta del script externo. De paso se corrigió un fallo real que el
+   test destapó: `listen("menu-event")` en `App.tsx` no capturaba el rechazo
+   fuera de Tauri (promesa sin manejar en la consola del arnés).
+3. **`m7-features` variant chips (2 tests)** — **bug real**: al escribir en un
+   breakpoint, el valor de la misma propiedad en OTROS breakpoints no se
+   reemplazaba (quedaba `sm:p-2` junto a `md:p-3`). Corregido en
+   `writeProperty` (reemplazo por breakpoint respetando los estados). Además
+   el test tenía dos aserciones imposibles: prohibía cualquier `sm:` (la
+   plantilla del héroe incluye `sm:text-6xl` legítimo) y esperaba que
+   desactivar un chip BORRASE las clases ya escritas. **Test corregido** para
+   comprobar la propiedad editada y el comportamiento real de los chips.
+4. **`export-render` webkit (1 test)** — WebKit devuelve el color oklch con más
+   dígitos (`…262.881012`) que Chromium. **Test corregido** para comparar por
+   prefijo.
+
+**Estado final: 84/84 e2e en verde** (chromium + webkit). Flake conocido
+documentado: `animation-tokens.spec.ts` en webkit falló una vez bajo carga
+completa de la suite (20/20 al repetirlo aislado); usa esperas fijas y debería
+migrar a condiciones de sondeo.

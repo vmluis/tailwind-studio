@@ -148,9 +148,11 @@ test("variant chips: breakpoints switch (not stack), states combine", async ({ p
 
   let h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
   expect(h1Class).toContain("md:p-3");
-  expect(h1Class).not.toContain("sm:");
-  expect(h1Class).not.toContain("sm:md");
+  // El padding cambia de breakpoint sin apilar (sm:p-2 se reemplaza). Se
+  // comprueba la PROPIEDAD editada: la plantilla del héroe tiene su propio
+  // `sm:text-6xl`, que es legítimo y no debe borrarse.
   expect(h1Class).not.toContain("sm:p");
+  expect(h1Class).not.toContain("sm:md");
 
   // States combine WITH the breakpoint (md:hover:p-4).
   await page.locator(".tw-variants").getByRole("button", { name: "hover", exact: true }).click();
@@ -159,11 +161,16 @@ test("variant chips: breakpoints switch (not stack), states combine", async ({ p
   h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
   expect(h1Class).toContain("md:hover:p-4");
 
-  // Clicking the active chip returns to base.
+  // Clicking the active chips returns to base: NEW edits write base
+  // utilities. Los tokens existentes (md:p-3, md:hover:p-4) se mantienen:
+  // desactivar un chip no es una operación de borrado.
   await page.locator(".tw-variants").getByRole("button", { name: "hover", exact: true }).click();
   await page.locator(".tw-variants").getByRole("button", { name: "md", exact: true }).click();
-  await page.waitForTimeout(300);
+  await padRow.locator("select").last().selectOption("5");
+  await page.waitForTimeout(400);
   h1Class = /<h1[^>]*class="([^"]*)"/.exec(await html())?.[1] ?? "";
-  expect(h1Class).not.toContain("md:");
-  expect(h1Class).not.toContain("hover:");
+  expect(h1Class).toContain("p-5");
+  expect(h1Class).not.toContain("md:p-5");
+  expect(h1Class).toContain("md:p-3"); // el estilo previo sigue en el documento
+  expect(h1Class).toContain("md:hover:p-4");
 });

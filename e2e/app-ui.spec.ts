@@ -36,7 +36,11 @@ test("app shell renders and the welcome screen works", async ({ page }) => {
   const frameSrc = await frame.getAttribute("srcdoc");
   expect(frameSrc).toContain("text/tailwindcss");
   expect(frameSrc).toContain("@import \"tailwindcss\"");
-  expect(frameSrc).toContain("__twStudioCanvas");
+  // ADR-010: el bridge del lienzo se carga como script EXTERNO (los inline
+  // no se ejecutan en srcdoc bajo la CSP de la app); el marcador
+  // `window.__twStudioCanvas` vive en el fichero, no en el documento.
+  expect(frameSrc).toContain('<script src="/canvas-bridge.js"></script>');
+  expect(frameSrc).toContain('<script src="/tailwind-browser.js"></script>');
 
   // Insert a component from the library into the page
   await page.getByRole("button", { name: /Hero/ }).first().click();

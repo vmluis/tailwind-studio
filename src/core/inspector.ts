@@ -12,7 +12,7 @@
  *   result is deterministic regardless of Tailwind's generated CSS order.
  */
 
-import { canonicalVariantOrder, formatClass, parseClass } from "./classes";
+import { BREAKPOINT_NAMES, canonicalVariantOrder, formatClass, parseClass } from "./classes";
 import type { ScaleId, UtilitySpec } from "./specs";
 
 export interface PropertyRead {
@@ -221,6 +221,16 @@ export function writeProperty(
     if (newBase === null) return classes; // Unsupported value: leave classes untouched.
   }
 
+  // Un valor por propiedad entre breakpoints: al escribir en un breakpoint, el
+  // valor de la MISMA propiedad en los demás breakpoints (con los mismos
+  // estados) se reemplaza. Es el comportamiento documentado de los chips de
+  // variante (regresión m7-features: cambiar de sm a md dejaba `sm:p-2`).
+  const writeBreakpoints = variants.filter((v) => BREAKPOINT_NAMES.has(v));
+  const writeStates = variants.filter((v) => !BREAKPOINT_NAMES.has(v));
+  const otherBreakpoints = new Set(
+    [...BREAKPOINT_NAMES].filter((b) => !writeBreakpoints.includes(b)),
+  );
+
   // 2. A side-specific write on top of an "all sides" token expands the
   //    all-sides value into the remaining sides for deterministic output.
   const wantExpansion = isSided && !isAllSide && write.value !== null;
@@ -234,6 +244,20 @@ export function writeProperty(
   const variantKey = variants.join(":");
   let kept = classes.filter((token) => {
     const parsed = parseClass(token);
+    // Tokens de la misma propiedad en OTROS breakpoints (mismos estados):
+    // se reemplazan por el nuevo valor.
+    if (writeBreakpoints.length > 0 && newBase !== null) {
+      const tokenBreakpoints = parsed.variants.filter((v) => BREAKPOINT_NAMES.has(v));
+      const tokenStates = parsed.variants.filter((v) => !BREAKPOINT_NAMES.has(v));
+      const otherBreakpointOnly =
+        tokenBreakpoints.length > 0 && tokenBreakpoints.every((b) => otherBreakpoints.has(b));
+      const sameStates =
+        tokenStates.length === writeStates.length &&
+        writeStates.every((s) => tokenStates.includes(s));
+      if (otherBreakpointOnly && sameStates && tokenBelongsToSpec(spec, parsed.base)) {
+        return false;
+      }
+    }
     if (canonicalVariantOrder(parsed.variants).join(":") !== variantKey) return true;
     if (!tokenBelongsToSpec(spec, parsed.base)) return true;
     if (!spec.prefixMap) return false; // keyword family: replace

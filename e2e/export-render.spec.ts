@@ -76,8 +76,10 @@ test.describe("export and generated site", () => {
     const cta = page.locator(".bg-blue-600").first();
     await expect(cta).toBeVisible();
     const ctaBg = await cta.evaluate((el) => getComputedStyle(el).backgroundColor);
-    // Tailwind v4 uses oklch colors; blue-600 is oklch(0.546 0.245 262.881).
-    expect(ctaBg).toBe("oklch(0.546 0.245 262.881)");
+    // Tailwind v4 usa colores oklch; blue-600 es oklch(0.546 0.245 262.881).
+    // WebKit devuelve más dígitos de precisión que Chromium, así que
+    // comparamos por prefijo en lugar de igualdad exacta.
+    expect(ctaBg).toContain("oklch(0.546 0.245 262.88");
 
     // Base (non-variant) spacing applies: the hero's inner div has py-24.
     const padding = await page
