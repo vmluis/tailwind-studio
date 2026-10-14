@@ -44,16 +44,29 @@ export function getAssetDataUrlCached(projectDir: string, name: string): string 
 /** All asset names referenced by the project. */
 export function referencedAssetNames(project: Project): string[] {
   const names = new Set<string>();
+  const assetNames = new Set(project.assets.map((a) => a.name));
+  const scanValue = (value: string): void => {
+    for (const piece of value.split(/[\s,]+/)) {
+      const clean = piece.split("?")[0]!.split("#")[0]!.trim();
+      if (assetNames.has(clean)) names.add(clean);
+    }
+  };
+  const scanUrls = (value: string): void => {
+    // Referencias dentro de url(...) (estilos en línea y clases bg-[url(...)]).
+    for (const m of value.matchAll(/url\(([^)]+)\)/g)) {
+      const inner = (m[1] ?? "").replace(/^['"]|['"]$/g, "").split("?")[0]!;
+      if (assetNames.has(inner)) names.add(inner);
+    }
+  };
   for (const page of project.pages) {
     walkTree(page.root, (node: EditorNode) => {
       for (const attr of ["src", "href", "poster", "srcset"]) {
         const value = node.attrs[attr];
-        if (!value) continue;
-        for (const piece of value.split(/[\s,]+/)) {
-          const clean = piece.split("?")[0]!.split("#")[0]!.trim();
-          if (project.assets.some((a) => a.name === clean)) names.add(clean);
-        }
+        if (value) scanValue(value);
       }
+      const style = node.attrs["style"];
+      if (style) scanUrls(style);
+      for (const cls of node.classes) scanUrls(cls);
     });
   }
   return [...names];
@@ -78,6 +91,8 @@ export function inlineAssetUrls(html: string, project: Project, projectDir: stri
     );
     // srcset="name 1x, ..."
     out = out.replace(new RegExp(`(\\b)${escaped}(\\s|,|")`, "g"), `$1${url}$2`);
+    // url(name): estilos en línea y clases arbitrarias (bg-[url(name)]).
+    out = out.replace(new RegExp(`url\\(${escaped}(?:\\?[^)]*)?\\)`, "g"), `url(${url})`);
   }
   return out;
 }

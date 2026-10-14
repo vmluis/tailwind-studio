@@ -130,36 +130,40 @@ function AssetsSection() {
       {project.assets.length === 0 ? (
         <EmptyState title="No assets yet" hint="Import images, fonts or other files." />
       ) : (
-        <ul className="tw-assets-grid">
+        <ul className="tw-assets-list">
           {project.assets.map((asset) => (
-            <li key={asset.id} className="tw-asset-card" title={asset.name}>
-              <img className="tw-asset-thumb" src={assetThumb(projectDir, asset.name, asset.kind)} alt="" />
-              {renaming === asset.name ? (
-                <input
-                  className="tw-input"
-                  autoFocus
-                  value={renameValue}
-                  onChange={(e) => setRenameValue(e.target.value)}
-                  onBlur={() => commitRename(asset.name)}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === "Enter") void commitRename(asset.name);
-                    if (e.key === "Escape") setRenaming(null);
-                  }}
-                />
-              ) : (
-                <span
-                  className="tw-asset-name"
-                  onDoubleClick={() => {
-                    setRenaming(asset.name);
-                    setRenameValue(asset.name);
-                  }}
-                  title={`${asset.name} — double-click to rename`}
-                >
-                  {asset.name}
-                </span>
-              )}
-              <span className="tw-files-actions">
+            <li key={asset.id} className="tw-asset-row" title={asset.name}>
+              <div className="tw-asset-row-head">
+                <img className="tw-asset-row-thumb" src={assetThumb(projectDir, asset.name, asset.kind)} alt="" />
+                {renaming === asset.name ? (
+                  <input
+                    className="tw-input"
+                    autoFocus
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    onBlur={() => commitRename(asset.name)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === "Enter") void commitRename(asset.name);
+                      if (e.key === "Escape") setRenaming(null);
+                    }}
+                  />
+                ) : (
+                  <span
+                    className="tw-files-name"
+                    onDoubleClick={() => {
+                      setRenaming(asset.name);
+                      setRenameValue(asset.name);
+                    }}
+                    title={`${asset.name} — double-click to rename`}
+                  >
+                    {asset.name}
+                  </span>
+                )}
+              </div>
+              {/* Opciones bajo la fila, visibles al hacer hover o foco por
+                  teclado: así la lista puede crecer sin taps falsos. */}
+              <span className="tw-asset-row-actions">
                 {asset.kind === "image" ? (
                   <IconButton title="Optimize image" onClick={() => useStore.getState().openOptimize(asset.name)}>
                     <Icons.Image />
@@ -171,7 +175,12 @@ function AssetsSection() {
                   onClick={() => {
                     const page = useStore.getState().activePage();
                     if (!page) return;
-                    useStore.getState().insertHtml(`<img src="${asset.name}" alt="">`, page.root.id);
+                    // Tamaño por defecto visible: sin clases, una imagen pequeña
+                    // queda invisible en el lienzo hasta que se redimensiona.
+                    useStore.getState().insertHtml(
+                      `<img src="${asset.name}" alt="" class="h-auto w-full max-w-md">`,
+                      page.root.id,
+                    );
                   }}
                 >
                   <Icons.Image />

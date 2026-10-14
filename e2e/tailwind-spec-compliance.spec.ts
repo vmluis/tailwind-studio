@@ -42,6 +42,10 @@ test("every inspector-emitted utility exists in Tailwind v4", async ({ page }) =
   const emitted = collectEmittableClasses();
   expect(emitted.length).toBeGreaterThan(300);
 
+  // Clases que emiten rutas especiales (selector de assets, degradados): se
+  // comprueban igual contra el runtime real.
+  emitted.push("bg-[url(photo.jpg)]", "bg-[url(https://example.com/x.png)]");
+
   await page.goto("/");
   await page.waitForSelector(".tw-app");
 

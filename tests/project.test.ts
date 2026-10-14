@@ -8,6 +8,7 @@ import {
 } from "../src/core/project";
 import { SCHEMA_VERSION } from "../src/core/types";
 import { minifyCss, findReferencedAssets, findAssetsInCss, wrapLabels, makePathsAbsolute } from "../src/core/export";
+import { inlineAssetUrls, referencedAssetNames } from "../src/state/assets";
 import { buildDocument } from "../src/core/buildDoc";
 import { insertHtmlIntoProject, insertComponentIntoProject } from "./helpers";
 import { useStore } from "../src/state/store";
@@ -138,6 +139,44 @@ describe("export helpers", () => {
     expect([...used]).toEqual(["logo.png"]);
     const cssUsed = findAssetsInCss("@font-face { src: url(font.woff2); }", new Set(["font.woff2"]));
     expect([...cssUsed]).toEqual(["font.woff2"]);
+  });
+
+  it("finds assets referenced from class url() and style url()", () => {
+    // Fondos bg-[url(...)] y estilos en línea deben copiarse en la exportación.
+    const project = createProject("Url Refs");
+    project.assets = [{ id: "a1", name: "hero.jpg", kind: "image" }];
+    const tree = {
+      id: "r",
+      tag: "body",
+      attrs: { style: "background-image: url(hero.jpg)" },
+      classes: [],
+      children: [
+        {
+          id: "d",
+          tag: "div",
+          attrs: {},
+          classes: ["bg-[url(hero.jpg)]", "p-4"],
+          children: [],
+        },
+      ],
+    };
+    const used = findReferencedAssets(tree, new Set(["hero.jpg"]));
+    expect([...used]).toEqual(["hero.jpg"]);
+    expect(referencedAssetNames(project)).toEqual([]); // sin páginas que referencien
+    project.pages[0]!.root = tree as never;
+    expect(referencedAssetNames(project)).toEqual(["hero.jpg"]);
+  });
+
+  it("rewrites url() asset references for the canvas and for absolute paths", () => {
+    const project = createProject("Url Inline");
+    project.assets = [{ id: "a1", name: "hero.jpg", kind: "image" }];
+    const html = '<div class="bg-[url(hero.jpg)]" style="background:url(hero.jpg)"></div>';
+    const absolute = makePathsAbsolute(html, ["hero.jpg"]);
+    expect(absolute).toContain("bg-[url(/hero.jpg)]");
+    expect(absolute).toContain("background:url(/hero.jpg)");
+    // inlineAssetUrls sustituye por data URL cuando el asset está en caché.
+    const before = inlineAssetUrls(html, project, "/tmp/x");
+    expect(before).toBe(html); // sin caché: se deja tal cual
   });
 
   it("minifies css without changing meaning", () => {

@@ -230,6 +230,16 @@ describe("inspector keyword families that need a prefix", () => {
     });
     expect(out).toEqual(["text-wrap", "text-balance", "text-blue-500"]);
   });
+
+  it("bgImage escribe y lee bg-[url(asset)]", () => {
+    const spec = SPECS_BY_ID["bgImage"]!;
+    const out = writeProperty(["bg-red-500", "bg-cover"], spec, { variants: [], side: "all", value: "hero.jpg" });
+    expect(out).toEqual(["bg-red-500", "bg-cover", "bg-[url(hero.jpg)]"]);
+    expect(readProperty(out, spec, [], "all").value).toBe("hero.jpg");
+    // Limpiar elimina solo la imagen de fondo.
+    const cleared = writeProperty(out, spec, { variants: [], side: "all", value: null });
+    expect(cleared).toEqual(["bg-red-500", "bg-cover"]);
+  });
 });
 
 // Regresión INC-03/INC-04: color de borde y de fondo comparten prefijo con

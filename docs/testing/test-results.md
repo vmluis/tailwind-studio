@@ -307,3 +307,16 @@ verifica contra el runtime Tailwind v4.3.3 real que cada una existe.
 ### Rebuild de producción tras INC-19 (specs del inspector)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 7.68 MiB + DMG 5.51 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Assets: lista, tamaño por defecto y fondo desde asset
+**PASS (verificación automatizada del motor)**:
+- 181 unitarias (+2 nuevas: `findReferencedAssets`/`referencedAssetNames` con
+  `url()` en clases y estilos; `makePathsAbsolute` con `url()`; `bgImage`
+  round-trip `bg-[url(hero.jpg)]`).
+- `e2e/tailwind-spec-compliance.spec.ts` ahora incluye `bg-[url(photo.jpg)]` y
+  `bg-[url(https://…)]` contra el runtime real: existen ✓.
+- Suite e2e completa: 75 pasan / 7 fallos preexistentes idénticos a `main`.
+- **Pendiente de verificación visual en la app empaquetada** (no automatizable
+  en el arnés de navegador porque requiere importar assets vía Tauri): maqueta
+  de la lista de assets, hover de opciones, scroll interno, tamaño por defecto
+  de la imagen insertada y el selector de fondo en Design → Background.

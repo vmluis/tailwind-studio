@@ -85,6 +85,13 @@ const ASSET_ATTRS = ["src", "href", "poster", "srcset"];
 /** Finds referenced asset file names inside a page tree. */
 export function findReferencedAssets(root: EditorNode, assetNames: Set<string>): Set<string> {
   const used = new Set<string>();
+  const scanUrls = (value: string): void => {
+    // url(name) en estilos en línea y clases arbitrarias (bg-[url(name)]).
+    for (const m of value.matchAll(/url\(([^)]+)\)/g)) {
+      const clean = (m[1] ?? "").replace(/^['"]|['"]$/g, "").split("?")[0]!.trim();
+      if (assetNames.has(clean)) used.add(clean);
+    }
+  };
   walkTree(root, (node) => {
     for (const attrName of ASSET_ATTRS) {
       const value = node.attrs[attrName];
@@ -94,6 +101,9 @@ export function findReferencedAssets(root: EditorNode, assetNames: Set<string>):
         if (assetNames.has(clean)) used.add(clean);
       }
     }
+    const style = node.attrs["style"];
+    if (style) scanUrls(style);
+    for (const cls of node.classes) scanUrls(cls);
   });
   return used;
 }
@@ -121,6 +131,8 @@ export function makePathsAbsolute(html: string, assetNames: string[]): string {
   for (const name of assetNames) {
     out = out.replace(new RegExp(`((?:src|href|poster)=")${escapeRegExp(name)}`, "g"), `$1/${name}`);
     out = out.replace(new RegExp(`(srcset="[^"]*?)\\b${escapeRegExp(name)}`, "g"), `$1/${name}`);
+    // url(name) en estilos en línea y clases arbitrarias (bg-[url(name)]).
+    out = out.replace(new RegExp(`url\\(${escapeRegExp(name)}(?:\\?[^)]*)?\\)`, "g"), `url(/${name})`);
   }
   return out;
 }

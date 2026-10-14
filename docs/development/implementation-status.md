@@ -103,6 +103,22 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
 - tauri-driver automation of the packaged app → not set up; e2e uses the
   browser harness + Playwright instead.
 
+### Peticiones de usuario sobre assets y fondos (rama `auditoria-correccion-integral`)
+- **Lista de assets rediseñada**: filas verticales con miniatura pequeña a la
+  izquierda y nombre a la derecha; las opciones (optimizar, insertar, renombrar,
+  borrar) se muestran DEBAJO de la fila al hacer hover o con foco de teclado;
+  la lista hace scroll vertical por sí sola (`max-height` + `overscroll-behavior`)
+  para no desbordar el panel.
+- **Tamaño por defecto al insertar imagen**: `<img … class="h-auto w-full max-w-md">`
+  (antes se insertaba sin tamaño y quedaba invisible hasta redimensionarla).
+- **Imagen de fondo desde assets**: nueva propiedad «Background Image» en la
+  sección Background del inspector; escribe `bg-[url(<asset>)]` con selector de
+  los assets de imagen del proyecto. El lienzo incrusta el asset como data URL
+  (`inlineAssetUrls` ahora también reescribe `url(...)`), la exportación copia el
+  asset referenciado desde clases/estilos (`findReferencedAssets`,
+  `referencedAssetNames`, `makePathsAbsolute` ampliados) y el test de
+  cumplimiento verifica `bg-[url(...)]` contra el runtime real de Tailwind.
+
 ### Correcciones de la auditoría (rama `auditoria-correccion-integral`)
 Registro completo de incidencias en `docs/development/audit-log.md`.
 - **Inspector**: 13 controles de palabras clave emitían clases Tailwind

@@ -428,6 +428,34 @@ function SpecControl({
     setDraft(value ?? "");
   }, [value]);
 
+  // ---- imagen de fondo desde un asset del proyecto ----
+  // (familias con selector de asset: se implementan en la spec como
+  //  matchBase/buildBase sobre bg-[url(...)])
+  if (spec.id === "bgImage") {
+    const imageAssets = (project?.assets ?? []).filter(
+      (a) => a.kind === "image" || a.kind === "svg",
+    );
+    return (
+      <div className="tw-color-control">
+        <Select
+          value={value}
+          onChange={(v) => apply(v === "" ? null : v)}
+          allowEmpty
+          emptyLabel="No background image"
+          options={withCurrentValue(
+            imageAssets.map((a) => ({ value: a.name, label: a.name })),
+            value,
+          )}
+        />
+        {value ? (
+          <IconButton title="Clear background image" onClick={() => apply(null)}>
+            <Icons.X />
+          </IconButton>
+        ) : null}
+      </div>
+    );
+  }
+
   // ---- color control ----
   if (spec.scale === "color") {
     const themeColors = project?.settings.themeColors ?? [];

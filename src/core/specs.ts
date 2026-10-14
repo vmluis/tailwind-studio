@@ -754,6 +754,34 @@ export const UTILITY_SPECS: UtilitySpec[] = [
       value.startsWith("#") || /^(rgb|hsl|oklch|var|color-mix)\(/.test(value) ? `bg-[${value}]` : `bg-${value}`,
   },
   {
+    id: "bgImage",
+    label: "Background Image",
+    section: "background",
+    // Familia de un solo valor gestionada con matchBase/buildBase: escribe
+    // bg-[url(<asset>)] usando los assets del proyecto (el inspector muestra
+    // un selector; el canvas los incrusta como data URL y la exportación los
+    // copia). El valor `null` elimina la imagen de fondo.
+    matchBase: (base) => {
+      if (!base.startsWith("bg-[")) return null;
+      const inner = parseArbitraryValue(base.slice(3));
+      if (inner === null) return null;
+      const m = inner.match(/^url\((.*)\)$/);
+      if (!m) return null;
+      return (m[1] ?? "").replace(/^['"]|['"]$/g, "");
+    },
+    buildBase: (value) => {
+      if (/^\[.*\]$/.test(value)) return value; // ya arbitrario
+      if (/^url\(.*\)$/.test(value)) return `bg-[${value}]`;
+      // Nombres de asset sanean en la importación (sin espacios ni paréntesis);
+      // las URLs externas se aceptan tal cual.
+      if (/^[\w.\-]+$/.test(value) || /^(https?:|\/|data:)/.test(value)) {
+        return `bg-[url(${value})]`;
+      }
+      return null;
+    },
+    docs: "Uses a project asset as background image. Pick one below; clear to remove.",
+  },
+  {
     id: "bgGradient",
     label: "Gradient",
     section: "background",

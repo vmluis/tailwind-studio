@@ -1733,36 +1733,70 @@ button {
   border-color: var(--color-chrome-700);
 }
 
-.tw-assets-grid {
+/* Assets: lista vertical con miniatura a la izquierda y nombre a la derecha.
+   Las opciones aparecen DEBAJO de la fila al hacer hover (o con foco de
+   teclado), y la lista hace scroll vertical por sí sola cuando crece, para no
+   desbordar el panel. */
+.tw-assets-list {
   list-style: none;
   margin: 0;
   padding: 0 8px;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* Scroll dentro del menú de assets en lugar de desbordar el panel. */
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.tw-asset-card {
-  position: relative;
+.tw-asset-row {
   border: 1px solid var(--color-chrome-200);
   border-radius: 8px;
-  padding: 6px;
   background: white;
   font-size: 11px;
 }
 
-.dark .tw-asset-card {
+.dark .tw-asset-row {
   background: var(--color-chrome-850);
   border-color: var(--color-chrome-700);
 }
 
-.tw-asset-thumb {
-  width: 100%;
-  aspect-ratio: 1;
+.tw-asset-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  min-width: 0;
+}
+
+.tw-asset-row-thumb {
+  width: 28px;
+  height: 28px;
+  flex: none;
   object-fit: cover;
   border-radius: 5px;
   background: var(--color-chrome-100);
-  margin-bottom: 4px;
+}
+
+.tw-asset-row .tw-files-name {
+  min-width: 0;
+}
+
+.tw-asset-row-actions {
+  display: none;
+  gap: 2px;
+  padding: 4px 6px 6px;
+  border-top: 1px solid var(--color-chrome-200);
+}
+
+.dark .tw-asset-row-actions {
+  border-top-color: var(--color-chrome-700);
+}
+
+.tw-asset-row:hover .tw-asset-row-actions,
+.tw-asset-row:focus-within .tw-asset-row-actions {
+  display: flex;
 }
 
 .tw-asset-name {
