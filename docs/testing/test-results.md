@@ -429,3 +429,7 @@ la definición salvo en textos personalizados. 203 unitarias; e2e completo
 84/84. El cambio de página en preview requiere el plugin opener de Tauri:
 verificado el helper de URL por unitarios y el flujo en la app empaquetada
 (QA).
+
+### Rebuild de producción — INC-24 (component props + preview)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
