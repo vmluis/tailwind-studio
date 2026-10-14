@@ -198,3 +198,24 @@ test.describe("export options", () => {
     expect(minHtml).toContain("<!doctype html>");
   });
 });
+
+test("los builds de preview añaden anti-caché a los assets", async ({ page }) => {
+  await page.goto("/export-harness.html");
+  await page.waitForFunction(() => window.__e2eReady === true);
+
+  // Sin cacheBust (exportación normal): URLs limpias.
+  const plain = await page.evaluate(async () => {
+    return (await window.runExport()) as unknown as ExportResult;
+  });
+  const plainHtml = plain.files.find((f) => f.path === "index.html")!.content;
+  expect(plainHtml).toContain('href="assets/main.css"');
+  expect(plainHtml).not.toContain("main.css?v=");
+
+  // Con cacheBust (preview en vivo): cada rebuild usa una URL distinta.
+  const busted = await page.evaluate(async () => {
+    return (await window.runExport({ cacheBust: "abc123" })) as unknown as ExportResult;
+  });
+  const bustedHtml = busted.files.find((f) => f.path === "index.html")!.content;
+  expect(bustedHtml).toContain('href="assets/main.css?v=abc123"');
+  expect(bustedHtml).toContain('<script src="assets/scroll-animations.js?v=abc123" defer></script>');
+});

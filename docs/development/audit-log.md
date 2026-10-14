@@ -330,3 +330,24 @@ migrar a condiciones de sondeo.
 - **Fallos silenciosos del rebuild**: `rebuildPreview` tenía un `catch {}`
   vacío; si el export fallaba, el preview quedaba obsoleto sin explicación.
   Ahora se muestra el error en la barra de estado (sin interrumpir la edición).
+
+### INC-26 · Preview seguía mostrando contenido/estilos antiguos + enlace «missing»
+- **Estado:** Corregida. **Reportado por el usuario**: «la página se recarga,
+  pero no se ven ni los estilos nuevos ni el contenido nuevo».
+- **Causa raíz:** las cabeceras `Cache-Control: no-store` (INC-25) evitan que el
+  navegador GUARDE nuevos recursos, pero **no invalidan entradas ya cacheadas**
+  por sesiones anteriores: la pestaña de preview abierta antes del fix seguía
+  reusando el `main.css` viejo en cada recarga.
+- **Corrección (no depende de cabeceras):** cada build de preview añade un
+  sufijo anti-caché a las URLs de assets (`assets/main.css?v=<timestamp>`),
+  de modo que la recarga en vivo descarga recursos con URL nueva. La
+  exportación normal (sin `cacheBust`) mantiene las URLs limpias.
+  El servidor Rust ya separaba el query string al resolver rutas ✓ (test
+  Rust de `resolve_preview_path` con query existente).
+- **Enlace «pricing.html is external or missing»**: el handler solo comparaba
+  con `page.fileName`; ahora también acepta el slug del NOMBRE de la página y,
+  si no encuentra nada, el mensaje lista las páginas disponibles (diagnóstico
+  directo en lugar de un callejón sin salida).
+- **Verificación:** e2e nuevo que comprueba que con `cacheBust` el HTML lleva
+  `main.css?v=…` y `scroll-animations.js?v=…`, y que sin él las URLs quedan
+  limpias. 86/86 e2e.

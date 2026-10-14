@@ -22,6 +22,7 @@ import { setCanvasCommandPoster } from "../state/store";
 import { canDropInto, nestingViolation } from "../core/tree";
 import { SPECS_BY_ID } from "../core/specs";
 import { readProperty } from "../core/inspector";
+import { slugToFileName } from "../core/project";
 import { BUILTIN_COMPONENTS } from "../core/components";
 
 interface Rect {
@@ -421,12 +422,26 @@ export function Canvas() {
     const state = useStore.getState();
     if (!state.project) return;
     const fileName = href.replace(/^\.?\//, "").split("#")[0];
-    const targetPage = state.project.pages.find((p) => p.fileName === fileName);
+    // Coincidencia por fileName (contrato de exportación) o por el slug del
+    // NOMBRE de la página: un enlace «pricing.html» debe encontrar la página
+    // llamada «Pricing» aunque su fileName sea otro (p. ej. tras renombrar).
+    const wanted = (fileName ?? "").toLowerCase();
+    const targetPage =
+      state.project.pages.find((p) => p.fileName.toLowerCase() === wanted) ??
+      state.project.pages.find((p) => slugToFileName(p.name) === wanted) ??
+      state.project.pages.find((p) => slugToFileName(p.name).replace(/\.html$/, "") === wanted.replace(/\.html$/, ""));
     if (targetPage) {
       state.setActivePage(targetPage.id);
       state.setStatus(`Navigated to ${targetPage.name}`, "info");
     } else {
-      state.setStatus(`Link target “${href}” is external or missing.`, "info");
+      const available = state.project.pages
+        .filter((p) => !p.hidden)
+        .map((p) => p.fileName)
+        .join(", ");
+      state.setStatus(
+        `Link target “${href}” is external or missing. Pages: ${available || "(none)"}`,
+        "info",
+      );
     }
   };
 

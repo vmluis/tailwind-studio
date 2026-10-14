@@ -37,6 +37,7 @@ window.runExport = async (options?: Partial<{
   exportLabels: boolean;
   absolutePaths: boolean;
   websiteUrl: string;
+  cacheBust?: string;
 }>): Promise<HarnessResult> => {
   // A realistic project: hero + heading + button + image, with theme token.
   const project = seedContentProject("E2E Site");
@@ -73,6 +74,7 @@ window.runExport = async (options?: Partial<{
       exportLabels: options?.exportLabels ?? false,
       absolutePaths: options?.absolutePaths ?? false,
       websiteUrl: options?.websiteUrl ?? "",
+      cacheBust: options?.cacheBust,
     },
     {
       readAsset: async (_dir, name) => {

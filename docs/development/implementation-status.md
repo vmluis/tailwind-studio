@@ -146,6 +146,12 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
 - **Sección Component retirada del Design (INC-25)**: a petición del usuario,
   las opciones de componente ya no están en el inspector; se gestionan desde
   Archivos y el editor dedicado.
+- **Preview anti-caché (INC-26)**: las cabeceras no-store no invalidan cachés
+  previos del navegador; ahora cada rebuild de preview versiona las URLs de
+  los assets (`?v=<timestamp>`), así la recarga en vivo siempre descarga el
+  CSS/JS nuevos. Exportación normal sin cambios. El handler de enlaces internos
+  también acepta el slug del nombre de la página y lista las páginas
+  disponibles cuando no encuentra el destino.
 - **Preview sin caché (INC-25)**: el servidor local de preview ahora envía
   `Cache-Control: no-store` en TODOS los recursos (antes solo en /__version):
   el navegador cacheaba el CSS y la recarga en vivo mostraba estilos antiguos.

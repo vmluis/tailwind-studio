@@ -2203,6 +2203,9 @@ export const useStore = create<AppState>((set, get) => {
           absolutePaths: false,
           websiteUrl: "",
           liveReload: true,
+          // URL de assets distinta en cada rebuild: aunque el navegador haya
+          // cacheado el CSS de antes, la URL nueva fuerza la descarga.
+          cacheBust: Date.now().toString(36),
         }, {
           readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
           writeFiles: exportInvoke.writeFiles,
@@ -2253,6 +2256,7 @@ export const useStore = create<AppState>((set, get) => {
           absolutePaths: false,
           websiteUrl: "",
           liveReload: true,
+          cacheBust: Date.now().toString(36),
         }, {
           readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
           writeFiles: exportInvoke.writeFiles,

@@ -56,6 +56,13 @@ export interface ExportOptions {
   websiteUrl: string;
   /** Inject the live-reload script (preview builds only). */
   liveReload?: boolean;
+  /**
+   * Sufijo anti-caché para los assets del preview (`?v=…`). Cada rebuild usa
+   * uno distinto, de modo que el navegador NO pueda reutilizar el CSS/JS
+   * anterior aunque los haya cacheado (las cabeceras no-store no invalidan
+   * entradas ya almacenadas por sesiones previas).
+   */
+  cacheBust?: string;
 }
 
 export interface ExportReport {
@@ -346,18 +353,22 @@ export async function exportProject(
       page,
       context: "export",
       bodyHtml: options.minifyHtml ? minifyHtml(labelled) : labelled,
-      cssHref: options.absolutePaths ? "/assets/main.css" : "assets/main.css",
+      cssHref: options.cacheBust
+        ? `${options.absolutePaths ? "/assets/main.css" : "assets/main.css"}?v=${options.cacheBust}`
+        : options.absolutePaths
+          ? "/assets/main.css"
+          : "assets/main.css",
       runScripts: false, // scripts referenced below as files
     });
     const scrollScript = hasScrollAnimation(page.root)
-      ? '<script src="assets/scroll-animations.js" defer></script>'
+      ? withCacheBust('<script src="assets/scroll-animations.js" defer></script>', options.cacheBust)
       : "";
     const reloadScript = options.liveReload
-      ? '<script src="assets/live-reload.js" defer></script>'
+      ? withCacheBust('<script src="assets/live-reload.js" defer></script>', options.cacheBust)
       : "";
     const doc = html.replace(
       "</body>",
-      `${globalAndPageScripts(project, page.id, options.absolutePaths)}\n${scrollScript}\n${reloadScript}\n</body>`,
+      `${withCacheBust(globalAndPageScripts(project, page.id, options.absolutePaths), options.cacheBust)}\n${scrollScript}\n${reloadScript}\n</body>`,
     );
     let fileName = isHome && !pages.some((p) => p.fileName === "index.html" && p.id !== page.id) ? "index.html" : page.fileName;
     if (usedFileNames.has(fileName)) {
@@ -441,6 +452,12 @@ function globalAndPageScripts(project: Project, pageId: string, absolute = false
     parts.push(`<script defer>\n${page.js}\n</script>`);
   }
   return parts.join("\n");
+}
+
+/** Añade `?v=…` a las URLs de assets dentro de un fragmento HTML. */
+function withCacheBust(html: string, version: string | undefined): string {
+  if (!version) return html;
+  return html.replace(/((?:src|href)=")([^"]+)(")/g, `$1$2?v=${version}$3`);
 }
 
 /** Bytes → base64 (unicode-safe). */
