@@ -2195,33 +2195,37 @@ export const useStore = create<AppState>((set, get) => {
     rebuildPreview: async () => {
       const { project, projectDir } = get();
       if (!project || !projectDir || !get().previewActive) return;
-      try {
-        await exportProject(project, projectDir, {
-          destDir: `${projectDir}/.preview`,
-          minifyCss: false,
-          minifyHtml: false,
-          skipUnusedAssets: false,
-          exportLabels: false,
-          absolutePaths: false,
-          websiteUrl: "",
-          liveReload: true,
-          // URL de assets distinta en cada rebuild: aunque el navegador haya
-          // cacheado el CSS de antes, la URL nueva fuerza la descarga.
-          cacheBust: Date.now().toString(36),
-        }, {
-          readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
-          writeFiles: exportInvoke.writeFiles,
-          listDir: exportInvoke.listDir,
-        });
-        await invoke("bump_preview_version");
-      } catch (err) {
-        // La recarga en vivo no debe interrumpir la edición, pero un fallo
-        // silencioso deja el preview obsoleto sin explicación: se avisa.
-        get().setStatus(
-          `Preview did not update: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
+      const run = async (): Promise<void> => {
+        try {
+          await exportProject(project, projectDir, {
+            destDir: `${projectDir}/.preview`,
+            minifyCss: false,
+            minifyHtml: false,
+            skipUnusedAssets: false,
+            exportLabels: false,
+            absolutePaths: false,
+            websiteUrl: "",
+            liveReload: true,
+            cacheBust: Date.now().toString(36),
+          }, {
+            readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
+            writeFiles: exportInvoke.writeFiles,
+            listDir: exportInvoke.listDir,
+          });
+          await invoke("bump_preview_version");
+        } catch (err) {
+          // La recarga en vivo no debe interrumpir la edición, pero un fallo
+          // silencioso deja el preview obsoleto sin explicación: se avisa.
+          get().setStatus(
+            `Preview did not update: ${err instanceof Error ? err.message : String(err)}`,
+            "error",
+          );
+        }
+      };
+      // Encadenar: si ya hay una reconstrucción en curso, esta espera su turno.
+      const next = previewRebuildQueue.then(run, run);
+      previewRebuildQueue = next;
+      await next;
     },
 
     startBrowserPreview: async () => {
@@ -2429,6 +2433,12 @@ export function setCanvasCommandPoster(fn: (message: unknown) => void): void {
 }
 
 const PREVIEW_PORT = 41731;
+/**
+ * Cola de reconstrucciones del preview: los edits llegan en ráfagas y dos
+ * exports concurrentes escribiendo el mismo directorio dejan el preview a medias
+ * (páginas sin actualizar). Se encadenan para que solo corra una a la vez.
+ */
+let previewRebuildQueue: Promise<void> = Promise.resolve();
 
 /** Breakpoint variants are mutually exclusive in the inspector. */
 const BREAKPOINT_VARIANTS = new Set(["sm", "md", "lg", "xl", "2xl", "3xl"]);

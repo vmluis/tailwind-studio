@@ -39,6 +39,14 @@ export interface CompileResult {
 const COMPILE_TIMEOUT_MS = 12_000;
 
 /**
+ * Color arbitrario de control que se añade al documento a compilar: Tailwind
+ * solo lo emite cuando ha TERMINADO de escanear todo el HTML. Sin este
+ * marcador, la heurística de «CSS estable» podía resolver a mitad de compilar
+ * y devolver una hoja parcial (faltaban utilidades básicas como `flex-col`).
+ */
+const SCAN_CANARY = "#010203";
+
+/**
  * Compiles Tailwind CSS for the given document(s).
  * @param bodies  body HTML strings to scan (one per page)
  * @param entryCss  the Tailwind entry stylesheet (`@import "tailwindcss";`…)
@@ -49,6 +57,8 @@ export async function compileTailwindCss(bodies: string[], entryCss: string): Pr
   const combinedBody = bodies
     .map((b, i) => `<!-- page ${i + 1} -->\n${b}`)
     .join("\n");
+  // El marcador va al final: cuando aparece en el CSS, el escaneo está completo.
+  const body = `${combinedBody}\n<div class="bg-[#010203]"></div>`;
 
   // External script (not inline): srcdoc + CSP blocks inline scripts in WebKit.
   const doc = `<!doctype html>
@@ -60,7 +70,7 @@ ${entryCss}
 <script src="/tailwind-browser.js"></script>
 </head>
 <body>
-${combinedBody}
+${body}
 </body></html>`;
 
   const iframe = document.createElement("iframe");
@@ -99,21 +109,31 @@ ${combinedBody}
             .filter((text) => text.includes("--tw-") || text.includes("@layer") || text.length > 1000)
             .sort((a, b) => b.length - a.length)[0];
           const css = compiled ?? "";
-          if (css.length > 400 && css === lastCss) {
+          // El escaneo solo está completo cuando el marcador aparece en el CSS.
+          const scanned = css.includes(SCAN_CANARY);
+          if (scanned && css.length > 400 && css === lastCss) {
             stableRounds += 1;
           } else {
             stableRounds = 0;
           }
           lastCss = css;
-          if (stableRounds >= 2) {
+          if (scanned && stableRounds >= 2) {
             resolve(css);
             return;
           }
           if (Date.now() - started > COMPILE_TIMEOUT_MS) {
-            if (css.length > 400) {
+            if (scanned) {
+              // El escaneo terminó (aunque el contenido no estabilizara): la
+              // hoja está completa, no parcial.
               resolve(css);
             } else {
-              reject(new Error("Compilation timed out before Tailwind produced output."));
+              // Fallar de forma visible es mejor que publicar una hoja parcial
+              // que deja la página sin estilos.
+              reject(
+                new Error(
+                  "Compilation timed out before Tailwind finished scanning all pages.",
+                ),
+              );
             }
             return;
           }

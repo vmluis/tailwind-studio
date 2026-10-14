@@ -163,6 +163,11 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   personalizado; «Open in browser» con el servidor levantado ya no lo reinicia,
   solo abre la página activa. Invariante del store: nuevo/abrir proyecto cierra
   el borrador de componentes.
+- **Compilación completa del preview (INC-28)**: diagnosticado sobre el
+  `.preview` real del usuario (33 de 124 clases missing, botones en blanco):
+  la compilación podía resolver a mitad de escaneo y devolver una hoja parcial.
+  Ahora hay un marcador de fin de escaneo (`bg-[#010203]`) y los rebuilds del
+  preview se encadenan para no escribir el directorio a medias.
 - **Higiene de exportación (INC-21)**: `data-twprops` (con todo el texto de los
   props) ya no se filtra al exportar — el filtro por prefijo `data-tw-` no lo
   cubría porque no lleva guión. Ahora hay un conjunto explícito de atributos de

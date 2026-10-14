@@ -351,23 +351,30 @@ migrar a condiciones de sondeo.
 - **Verificación:** e2e nuevo que comprueba que con `cacheBust` el HTML lleva
   `main.css?v=…` y `scroll-animations.js?v=…`, y que sin él las URLs quedan
   limpias. 86/86 e2e.
-python3 - <<'PY'
-p = "docs/development/implementation-status.md"
-s = open(p).read()
-old = "- **Preview anti-caché (INC-26)**"
-new = """- **Recarga en vivo fiable (INC-27)**: el live-reload reemplaza el documento
-  con una copia recién descargada (`fetch no-store` + `document.write`) en vez
-  de `location.reload()`, porque el HTML seguía cacheado por el navegador. Con
-  el preview abierto, cambiar de página en el menú Pages abre esa página en el
-  navegador sin reiniciar el servidor (debounce 800ms).
-- **Preview anti-caché (INC-26)**"""
-assert old in s
-s = s.replace(old, new, 1)
-open(p, "w").write(s)
-print("docs updated")
-PY
 cat >> docs/testing/test-results.md <<'EOF'
 
 ### Recarga en vivo sin caché + preview que sigue a la página (INC-27)
 **PASS** — e2e de live-reload actualizado al nuevo mecanismo (verifica la
 reescritura del documento vía fetch no-store). 86/86 e2e, 203 unitarias.
+
+### INC-28 · El preview compilaba CSS parcial (página sin estilos) — diagnosticado en disco
+- **Estado:** Corregida. **Reportado por el usuario**: «he cambiado un texto y
+  nada, pero al cambiar un color de un botón, se ha quedado en blanco».
+- **Diagnóstico con datos reales** (`.preview` del usuario en disco): el
+  `main.css` exportado tenía 160 reglas pero le faltaban 33 de las 124 clases
+  usadas en el HTML —incluidas `flex-col`, `italic`, `w-16`, `rounded-2xl`,
+  `text-xl`, el `bg-lime-400` recién puesto—. Botones sin regla = fondo blanco.
+  Además `landing.html` del preview estaba desactualizado (22:00) frente al
+  último rebuild (22:17).
+- **Causa raíz 1 — compilación parcial**: `compileTailwindCss` resolvía en
+  cuanto el CSS parecía «estable» (dos lecturas iguales), pero el runtime de
+  Tailwind escribe la hoja por etapas: dos polls consecutivos podían coincidir
+  a mitad de compilación y devolver una hoja incompleta. **Fix**: marcador de
+  fin de escaneo (`bg-[#010203]` añadido al documento); solo se resuelve cuando
+  el marcador aparece en el CSS. En timeout: si el marcador está, la hoja es
+  completa; si no, se FALLA con error visible (mejor que publicar media hoja).
+- **Causa raíz 2 — rebuilds concurrentes**: dos `rebuildPreview` en paralelo
+  escribían el mismo `.preview` y dejaban páginas sin actualizar. **Fix**: los
+  rebuilds se encadenan (uno a la vez).
+- **Verificación**: compilación real del HTML del usuario (6 páginas, 18.6KB):
+  207ms con TODAS las clases presentes; suite completa 203 unitarias + 86/86 e2e.
