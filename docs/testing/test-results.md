@@ -480,3 +480,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 la app y del iframe del lienzo en ambos sentidos; importar HTML desde la
 bienvenida crea el proyecto y renderiza la página importada (205 unitarias,
 90/90 e2e).
+
+### Rebuild de producción — INC-30
+**PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
