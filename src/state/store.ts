@@ -62,7 +62,7 @@ import { parseFragment, parseHtml } from "../core/parse";
 import { applyBackgroundEffect, setBackgroundImageToken } from "../core/bgFx";
 import { BUILTIN_COMPONENTS, type LibraryComponent } from "../core/components";
 import { createProject, validateProject, migrateProject, PROJECT_FILE } from "../core/project";
-import { mergeInstanceContent } from "../core/componentSync";
+import { mergeInstanceContent, resolveInstanceNode } from "../core/componentSync";
 import { exportProject, exportInvoke, type ExportOptions, type ExportReport } from "../core/export";
 import { previewStartUrl } from "../core/preview";
 import { importFromDirectory, importHtmlFiles, importInvoke, type ImportResult } from "../core/import";
@@ -636,6 +636,9 @@ export const useStore = create<AppState>((set, get) => {
         selectedIds: [],
         dirty: false,
         clipboard: [],
+        // Invariante: nunca se entra a un proyecto nuevo con el editor de
+        // componentes abierto (su borrador apuntaría a una definición ajena).
+        componentDraft: null,
         statusMessage: { text: `Created project “${project.name}”. Save to choose a location.`, kind: "success", at: Date.now() },
       });
     },
@@ -655,6 +658,9 @@ export const useStore = create<AppState>((set, get) => {
           projectDir: dir,
           activePageId: project.homepageId,
           selectedIds: [],
+          // Igual que newProject: el borrador de componentes no sobrevive a
+          // abrir otro proyecto.
+          componentDraft: null,
           dirty: false,
           statusMessage: {
             text: `Opened ${project.name}.${notes.length ? " " + notes.join(" ") : ""}${issues.length ? " Warnings: " + issues.filter((i) => i.level === "warning").map((i) => i.message).join(" ") : ""}`,
@@ -1648,20 +1654,42 @@ export const useStore = create<AppState>((set, get) => {
           // pisar lo que el usuario haya escrito en cada una.
           const fresh = mergeInstanceContent(def.root, node);
           fresh.componentInstanceId = defId;
-          // Los props solo se reaplican cuando la instancia los
-          // PERSONALIZÓ (valor distinto del de la definición). Los props se
-          // autocrean con el texto original, así que aplicarlos siempre pisaría
-          // el contenido propio de cada instancia con el de la definición.
+          // Props: los valores PERSONALIZADOS en la instancia mandan; los no
+          // personalizados adoptan el valor ACTUAL de la definición, para que
+          // «Update instances» propague también los textos que el usuario no
+          // haya tocado (una instancia recién insertada muestra el texto viejo
+          // hasta que se personaliza).
           for (const prop of def.props) {
-            const value = props[prop.id];
-            if (value === undefined || value === prop.defaultValue) continue;
-            const target = findById(fresh, prop.targetNodeId);
-            if (!target) continue;
+            const stored = props[prop.id];
+            const defTarget = findById(def.root, prop.targetNodeId);
+            const freshTarget = findById(fresh, prop.targetNodeId);
+            const instanceTarget = resolveInstanceNode(def.root, node, prop.targetNodeId);
+            if (!defTarget || !freshTarget) continue;
             if (prop.type === "text") {
-              const textChild = target.children.find((c) => c.tag === "#text");
-              if (textChild) textChild.attrs["value"] = value;
+              const defText = defTarget.children.find((c) => c.tag === "#text")?.attrs["value"] ?? null;
+              const instanceText =
+                instanceTarget?.children.find((c) => c.tag === "#text")?.attrs["value"] ?? null;
+              const customized = stored !== undefined && instanceText !== stored;
+              if (!customized && defText !== null) {
+                const textChild = freshTarget.children.find((c) => c.tag === "#text");
+                if (textChild) textChild.attrs["value"] = defText;
+                else {
+                  freshTarget.children.unshift({
+                    id: nid(),
+                    tag: "#text",
+                    attrs: { value: defText },
+                    classes: [],
+                    children: [],
+                  });
+                }
+              }
             } else {
-              target.attrs[prop.imageAttr ?? "src"] = value;
+              const defSrc = defTarget.attrs[prop.imageAttr ?? "src"];
+              const instanceSrc = instanceTarget?.attrs[prop.imageAttr ?? "src"];
+              const customized = stored !== undefined && instanceSrc !== stored;
+              if (!customized && defSrc !== undefined) {
+                freshTarget.attrs[prop.imageAttr ?? "src"] = defSrc;
+              }
             }
           }
           fresh.attrs["data-twprops"] = JSON.stringify(props);
@@ -1708,10 +1736,15 @@ export const useStore = create<AppState>((set, get) => {
       } catch {
         props = {};
       }
-      props[propId] = value;
+      // El nodo destino del prop en la INSTANCIA se resuelve por posición: las
+      // instancias se clonan con ids nuevos, así que targetNodeId (de la
+      // definición) no resuelve directamente. Sin eso, editar un prop solo
+      // funcionaba en la primera instancia.
       mutateNode(instanceId, `Set ${prop.name}`, (node) => {
         node.attrs["data-twprops"] = JSON.stringify(props);
-        const target = findById(node, prop.targetNodeId);
+        // Resolvemos contra `node` (el clon que se guarda), no contra el
+        // árbol original: mutar el original no tendría efecto.
+        const target = resolveInstanceNode(compDef.root, node, prop.targetNodeId);
         if (target) {
           if (prop.type === "text") {
             const textChild = target.children.find((c) => c.tag === "#text");
@@ -2185,6 +2218,20 @@ export const useStore = create<AppState>((set, get) => {
       const { project, projectDir } = get();
       if (!project || !projectDir) {
         get().setStatus("Save the project before previewing in a browser.", "error");
+        return;
+      }
+      // Si el servidor YA está sirviendo, no lo paramos ni lo reiniciamos:
+      // solo abrimos la página activa en el navegador (así se puede cambiar de
+      // página en el menú Pages y volver a pulsar preview sin darle a Stop).
+      if (get().previewActive) {
+        const previewUrl = previewStartUrl(get().activePage(), PREVIEW_PORT);
+        try {
+          const { openUrl } = await import("@tauri-apps/plugin-opener");
+          await openUrl(previewUrl);
+          get().setStatus(`Preview live at ${previewUrl} — edits reload automatically`, "success");
+        } catch (err) {
+          get().setStatus(`Could not open the browser: ${err instanceof Error ? err.message : String(err)}`, "error");
+        }
         return;
       }
       const previewDir = `${projectDir}/.preview`;

@@ -90,7 +90,7 @@ export function Toolbar() {
         disabled={!project}
         title={
           previewActive
-            ? "Preview is live — edits reload automatically. Click to reopen the browser."
+            ? "Preview is live — edits reload automatically. Click to open the CURRENT page (no server restart)."
             : "Build the project, serve it locally and open it in your default browser"
         }
       >

@@ -2,7 +2,19 @@ import { describe, it, expect } from "vitest";
 import { mergeInstanceContent } from "../src/core/componentSync";
 import { el, text } from "../src/core/types";
 import { useStore } from "../src/state/store";
+import { isTextNode, type EditorNode } from "../src/core/types";
 
+function h3Text(root: EditorNode): string {
+  let found = "";
+  const walk = (n: EditorNode): void => {
+    if (n.tag === "h3") {
+      found = n.children.filter(isTextNode).map((c) => c.attrs["value"] ?? "").join("");
+    }
+    n.children.forEach(walk);
+  };
+  walk(root);
+  return found;
+}
 describe("mergeInstanceContent", () => {
   it("propaga la estructura y el estilo preservando el texto de la instancia", () => {
     const instance = el("div", { classes: ["p-4"], children: [
@@ -166,5 +178,74 @@ describe("borrador del editor de componentes", () => {
     // La página activa es el documento borrador: su primer hijo es la card.
     expect(active.root.tag).toBe("body");
     expect(active.root.children[0]!.tag).toBe("div");
+  });
+});
+
+describe("resolución posicional de props y update con texto de definición", () => {
+  it("editar un prop funciona en cualquier instancia (no solo la primera)", () => {
+    // Regresión reportada: en la segunda instancia, editar el prop no hacía
+    // nada porque targetNodeId apunta a la definición y las instancias se
+    // clonan con ids nuevos.
+    const state = useStore.getState();
+    state.newProject("Prop Any Instance");
+    state.insertLibraryComponent("card");
+    const cardId = useStore.getState().selectedIds[0]!;
+    state.select([cardId]);
+    const def = state.createComponentFromSelection("Card")!;
+    state.clearSelection();
+    state.insertComponentInstance(def.id);
+    const instances = useStore.getState().activePage()!.root.children.filter(
+      (c) => c.componentInstanceId === def.id,
+    );
+    expect(instances.length).toBe(2);
+
+
+    const prop = def.props.find((p) => p.type === "text")!;
+    // Editar el prop en la SEGUNDA instancia.
+    useStore.getState().setComponentPropValue(instances[1]!.id, prop.id, "Texto propio B");
+    const afterEdit = useStore.getState().activePage()!.root.children.find((c) => c.id === instances[1]!.id)!;
+    expect(h3Text(afterEdit)).toBe("Texto propio B");
+    // La primera instancia no se toca.
+    const first = useStore.getState().activePage()!.root.children.find((c) => c.id === instances[0]!.id)!;
+    expect(h3Text(first)).toBe("Card title");
+  });
+
+  it("update instances adopta el texto nuevo de la definición salvo en textos personalizados", () => {
+    const state = useStore.getState();
+    state.newProject("Update Text");
+    state.insertLibraryComponent("card");
+    const cardId = useStore.getState().selectedIds[0]!;
+    state.select([cardId]);
+    const def = state.createComponentFromSelection("Card")!;
+    state.clearSelection();
+    state.insertComponentInstance(def.id);
+    const instances = useStore.getState().activePage()!.root.children.filter(
+      (c) => c.componentInstanceId === def.id,
+    );
+
+
+    // La instancia B personaliza su texto vía prop.
+    const prop = def.props.find((p) => p.type === "text")!;
+    useStore.getState().setComponentPropValue(instances[1]!.id, prop.id, "Personalizado B");
+
+    // La definición cambia de texto y de estilo (como haría el editor).
+    const store = useStore.getState();
+    const liveDef = store.project!.components.find((c) => c.id === def.id)!;
+    const defH3 = liveDef.root.children.find((c) => c.tag === "h3")!;
+    const textChild = defH3.children.find((c) => c.tag === "#text")!;
+    textChild.attrs["value"] = "Título nuevo de definición";
+    liveDef.root.classes.push("p-9");
+
+    useStore.getState().syncComponentInstances(def.id);
+
+    const after = useStore.getState().activePage()!.root.children.filter(
+      (c) => c.componentInstanceId === def.id,
+    );
+    // Estilo propagado a ambas.
+    for (const inst of after) expect(inst.classes).toContain("p-9");
+    // Instancia A (sin personalizar): adopta el texto nuevo de la definición.
+    expect(h3Text(after[0]!)).toBe("Título nuevo de definición");
+    // Instancia B (personalizada): conserva el suyo.
+    expect(h3Text(after[1]!)).toBe("Personalizado B");
   });
 });

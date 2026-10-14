@@ -421,3 +421,11 @@ sobre transparente (96%): invisibles en uno de los dos modos. Icono final:
 logo blanco sobre el degradado de marca cielo→índigo con fondo squircle
 redondeado y sombra suave (1024×1024 → `pnpm tauri icon`). Bundle reconstruido
 con el nuevo `icon.icns`; smoke test OK.
+
+### Sección Component + preview multi-página (INC-24)
+**PASS** — tests nuevos en `tests/componentSync.test.ts`: edición de props en
+cualquier instancia (no solo la primera) y update que adopta el texto nuevo de
+la definición salvo en textos personalizados. 203 unitarias; e2e completo
+84/84. El cambio de página en preview requiere el plugin opener de Tauri:
+verificado el helper de URL por unitarios y el flujo en la app empaquetada
+(QA).

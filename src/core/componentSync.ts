@@ -51,3 +51,25 @@ export function mergeInstanceContent(defNode: EditorNode, source: EditorNode): E
   merged.children = children;
   return merged;
 }
+
+/**
+ * Traduce un id de la DEFINICIÓN al nodo equivalente de una INSTANCIA.
+ *
+ * Las instancias se clonan con ids nuevos, así que los `targetNodeId` de los
+ * props (que apuntan a la definición) no resuelven directamente en la
+ * instancia: hay que buscar por posición. Sin esto, editar un prop en
+ * cualquier instancia que no sea la primera no tenía ningún efecto.
+ */
+export function resolveInstanceNode(
+  def: EditorNode,
+  instance: EditorNode,
+  targetId: string,
+): EditorNode | null {
+  if (def.id === targetId) return instance;
+  const n = Math.min(def.children.length, instance.children.length);
+  for (let i = 0; i < n; i++) {
+    const found = resolveInstanceNode(def.children[i]!, instance.children[i]!, targetId);
+    if (found) return found;
+  }
+  return null;
+}

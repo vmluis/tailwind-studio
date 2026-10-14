@@ -143,6 +143,13 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   página ACTIVA (no siempre index.html). Si la activa está oculta y no se
   exporta, cae a la portada en lugar de un 404. Helper puro `previewStartUrl`
   con tests unitarios.
+- **Sección Component + preview (INC-24)**: editar un prop funciona en
+  CUALQUIER instancia (se resolvía por ids de la definición, que no coinciden
+  con los de las instancias clonadas); «Update instances» propaga también el
+  texto nuevo de la definición salvo en los textos que la instancia haya
+  personalizado; «Open in browser» con el servidor levantado ya no lo reinicia,
+  solo abre la página activa. Invariante del store: nuevo/abrir proyecto cierra
+  el borrador de componentes.
 - **Higiene de exportación (INC-21)**: `data-twprops` (con todo el texto de los
   props) ya no se filtra al exportar — el filtro por prefijo `data-tw-` no lo
   cubría porque no lleva guión. Ahora hay un conjunto explícito de atributos de

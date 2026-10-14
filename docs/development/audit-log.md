@@ -290,3 +290,27 @@ Auditados uno a uno (todos reproducidos en `main` vía worktree antes de tocarlo
 documentado: `animation-tokens.spec.ts` en webkit falló una vez bajo carga
 completa de la suite (20/20 al repetirlo aislado); usa esperas fijas y debería
 migrar a condiciones de sondeo.
+
+### INC-24 · Sección Component del inspector y preview multi-página (reportado por el usuario)
+- **Estado:** Corregida.
+- **Props que no se reflejaban**: `setComponentPropValue` buscaba el nodo
+  destino con los ids de la DEFINICIÓN, pero las instancias se clonan con ids
+  nuevos → solo funcionaba en la primera instancia; en las demás no hacía nada
+  (el input se actualizaba pero el lienzo no). Corregido resolviendo el nodo
+  por posición entre definición e instancia (`resolveInstanceNode`), aplicado
+  sobre el clon que se guarda. Tests nuevos.
+- **«Update all instances» no propagaba texto**: con la preservación de
+  contenido, una instancia cuyo texto NUNCA se personalizó se quedaba con el
+  texto viejo de la definición. Ahora el sync adopta el texto actual de la
+  definición salvo en los props realmente personalizados por la instancia
+  (comparando con el valor guardado al crear la instancia). Test nuevo.
+- **«Detach»**: verificado que funciona (store y UI, e2e); el usuario lo
+  percibía junto a los otros dos fallos de la misma sección.
+- **Preview multi-página**: «Open in browser» con el servidor ya levantado
+  PARABA y reiniciaba el servidor. Ahora, si `previewActive`, solo abre la
+  página activa en el navegador (sin tocar el servidor): se puede cambiar de
+  página en el menú Pages y volver a pulsar preview. La recarga en vivo
+  (`live-reload`) sigue funcionando sobre la URL abierta.
+- **Robustez**: `newProject`/`openProjectDir` ahora cierran el borrador del
+  editor de componentes (invariante del store; sin eso, un nuevo proyecto
+  heredaba un borrador apuntando a una definición ajena).
