@@ -402,3 +402,7 @@ opener) corresponde a la app empaquetada.
 ### Rebuild de producción — preview abre la página activa (INC-22)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Rebuild de producción — e2e al 100% (INC-23)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr. **84/84 e2e en verde.**
