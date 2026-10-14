@@ -337,3 +337,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 - Suite e2e completa: 75 pasan / 7 fallos preexistentes idénticos a `main`.
 - Verificación visual pendiente en app empaquetada (QA): capa de blur/sombra
   del fondo, tamaño por defecto de la imagen insertada, posición de inserción.
+
+### Rebuild de producción — remesa 2 de assets
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
