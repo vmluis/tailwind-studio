@@ -474,3 +474,9 @@ Tailwind que `@source inline` genera la regla. 205 unitarias, 86/86 e2e.
 ### Rebuild de producción — INC-29 (animaciones on-scroll)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Importar sin proyecto + toggle de apariencia (INC-30)
+**PASS** — `e2e/appearance-import.spec.ts` (4/4): el toggle cambia `<html>` de
+la app y del iframe del lienzo en ambos sentidos; importar HTML desde la
+bienvenida crea el proyecto y renderiza la página importada (205 unitarias,
+90/90 e2e).

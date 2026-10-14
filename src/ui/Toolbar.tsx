@@ -13,7 +13,7 @@ export function Toolbar() {
   const project = useStore((s) => s.project);
   const viewport = useStore((s) => s.viewport);
   const zoom = useStore((s) => s.zoom);
-  const previewDark = useStore((s) => s.previewDark);
+  const appearance = useStore((s) => s.appearance);
   const previewMode = useStore((s) => s.previewMode);
   const canvasBoxModel = useStore((s) => s.canvasBoxModel);
   const previewActive = useStore((s) => s.previewActive);
@@ -145,11 +145,20 @@ export function Toolbar() {
       <div className="tw-toolbar-spacer" />
 
       <IconButton
-        title={previewDark ? "Show light appearance" : "Show dark appearance (canvas)"}
-        onClick={() => useStore.getState().setUi({ previewDark: !previewDark })}
-        active={previewDark}
+        title={
+          appearance === "dark"
+            ? "Switch to light mode (app and canvas preview)"
+            : "Switch to dark mode (app and canvas preview)"
+        }
+        onClick={() => {
+          // Un solo toggle visible: cambia la apariencia de la app Y el
+          // preview del lienzo, que es lo que el usuario espera del botón.
+          const dark = appearance !== "dark";
+          useStore.getState().setUi({ appearance: dark ? "dark" : "light", previewDark: dark });
+        }}
+        active={appearance === "dark"}
       >
-        {previewDark ? <Icons.Moon /> : <Icons.Sun />}
+        {appearance === "dark" ? <Icons.Moon /> : <Icons.Sun />}
       </IconButton>
       <button
         className="tw-button"

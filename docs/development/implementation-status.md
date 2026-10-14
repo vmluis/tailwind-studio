@@ -163,6 +163,10 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   personalizado; «Open in browser» con el servidor levantado ya no lo reinicia,
   solo abre la página activa. Invariante del store: nuevo/abrir proyecto cierra
   el borrador de componentes.
+- **Importar sin proyecto + toggle de apariencia (INC-30)**: importar HTML
+  (plano o carpeta) desde la bienvenida ya no exige crear proyecto antes —lo
+  crea a partir del sitio importado—. El toggle claro/oscuro del toolbar ahora
+  cambia la app ADEMÁS del preview del lienzo (antes solo afectaba al lienzo).
 - **Animaciones on-scroll (INC-29)**: la clase `animate-[…]` de los elementos
   con `data-tw-scroll-anim` se añadía solo en tiempo de ejecución, así que
   Tailwind no la compilaba y la animación no se veía en preview/export.

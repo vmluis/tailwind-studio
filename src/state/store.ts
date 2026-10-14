@@ -2138,10 +2138,23 @@ export const useStore = create<AppState>((set, get) => {
 
     // ---------------- import ----------------
     importHtml: (files) => {
-      const { project } = get();
-      if (!project) throw new Error("Open or create a project first.");
+      // Importar desde la pantalla de bienvenida debe FUNCIONAR sin proyecto
+      // previo: se crea uno a partir del sitio importado.
+      let project = get().project;
+      if (!project) {
+        project = createProject("Imported site");
+      }
       const result = importHtmlFiles(files, project);
-      set({ project: { ...project, updatedAt: new Date().toISOString() }, dirty: true, activePageId: project.homepageId });
+      // El nombre del proyecto sale de la portada importada (más útil que
+      // «Imported site» cuando el HTML trae <title>).
+      const homePage = result.pages.find((p) => p.fileName === "index.html") ?? result.pages[0];
+      const named = homePage ? { ...project, name: homePage.name || project.name } : project;
+      set({
+        project: named,
+        dirty: true,
+        activePageId: named.homepageId,
+        selectedIds: [],
+      });
       get().setStatus(
         `Imported ${result.pages.length} page${result.pages.length === 1 ? "" : "s"}.${result.unresolvedRefs.length ? ` ${result.unresolvedRefs.length} local references were left untouched (import from a folder to copy assets).` : ""}`,
         "info",
@@ -2150,14 +2163,24 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     importSiteDir: async (dir) => {
-      const { project } = get();
-      if (!project) throw new Error("Open or create a project first.");
+      // Igual que importHtml: sin proyecto, se crea uno desde la carpeta.
+      let project = get().project;
+      if (!project) {
+        project = createProject("Imported site");
+      }
       const result = await importFromDirectory(dir, project, {
         readDir: importInvoke.readDir,
         readTextFile: (path) => invoke<string>("read_text_file", { path }),
         importAsset: importInvoke.importAsset,
       });
-      set({ project: { ...project, updatedAt: new Date().toISOString() }, dirty: true, activePageId: project.homepageId });
+      const homePage = result.pages.find((p) => p.fileName === "index.html") ?? result.pages[0];
+      const named = homePage ? { ...project, name: homePage.name || project.name } : project;
+      set({
+        project: named,
+        dirty: true,
+        activePageId: named.homepageId,
+        selectedIds: [],
+      });
       get().setStatus(
         `Imported ${result.pages.length} page${result.pages.length === 1 ? "" : "s"}, ${result.copiedAssets.length} asset${result.copiedAssets.length === 1 ? "" : "s"}.`,
         "success",

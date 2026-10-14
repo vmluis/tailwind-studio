@@ -397,3 +397,19 @@ reescritura del documento vía fetch no-store). 86/86 e2e, 203 unitarias.
   contra el runtime real: con el `@source inline`, la regla aparece en el CSS.
 - **Tests:** dos unitarios nuevos (animación sola + combinada con el safelist
   del usuario). 205 unitarias, 86/86 e2e.
+
+### INC-30 · Importar sin proyecto + toggle de apariencia (reportado por el usuario)
+- **Estado:** Corregida.
+- **Import HTML plano/carpeta pedía proyecto previo**: `importHtml` e
+  `importSiteDir` lanzaban «Open or create a project first.» cuando no había
+  proyecto, pero la pantalla de bienvenida ofrece «Import HTML site…» como
+  alternativa a crear proyecto. Ahora ambas acciones **crean el proyecto a
+  partir del sitio importado** (nombre tomado de la portada importada).
+- **Toggle claro/oscuro**: el botón del toolbar solo cambiaba `previewDark`
+  (el lienzo), no la app; el usuario entendía que no funcionaba. Ahora el botón
+  (y el elemento de menú «Toggle Appearance») cambian **app + preview del
+  lienzo** a la vez, con tooltip descriptivo.
+- **Verificación:** `e2e/appearance-import.spec.ts` — el toggle cambia el
+  `class` de `<html>` de la app Y del iframe del lienzo (ida y vuelta);
+  importar HTML desde la bienvenida crea el proyecto y renderiza la página
+  importada. 90/90 e2e.

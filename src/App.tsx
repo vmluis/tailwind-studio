@@ -231,7 +231,11 @@ export default function App() {
           s.setDialog("commandPalette", true);
           break;
         case "toggle-dark-mode":
-          s.setUi({ appearance: s.appearance === "dark" ? "light" : "dark" });
+          // Mismo criterio que el botón del toolbar: app + preview del lienzo.
+          s.setUi({
+            appearance: s.appearance === "dark" ? "light" : "dark",
+            previewDark: s.appearance !== "dark",
+          });
           break;
         case "open-docs":
           void (async () => {
