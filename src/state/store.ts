@@ -70,6 +70,34 @@ import { importFromDirectory, importHtmlFiles, importInvoke, type ImportResult }
 
 export type Appearance = "dark" | "light";
 
+/**
+ * Petición de confirmación en-app. Los `window.confirm` nativos NO funcionan
+ * en el webview de Tauri (WKWebView no muestra diálogos JS): todas las
+ * confirmaciones pasan por aquí para garantizar el mismo comportamiento en
+ * desarrollo (navegador) y en la app empaquetada.
+ */
+export interface ConfirmRequest {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+}
+
+/** Petición de texto en-app (sustituye a `window.prompt`). */
+export interface PromptRequest {
+  title: string;
+  message?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  /** Permite confirmar con el campo vacío (p. ej. borrar una etiqueta). */
+  allowEmpty?: boolean;
+  onAccept: (value: string) => void;
+}
+
 export interface ViewportPreset {
   mode: "desktop" | "tablet" | "mobile" | "custom";
   width: number;
@@ -121,6 +149,10 @@ interface UiState {
   optimizeTarget: string | null;
   /** True while the browser preview server is running (enables live reload). */
   previewActive: boolean;
+  /** Generic in-app confirmations (see ConfirmRequest). */
+  confirmRequest: ConfirmRequest | null;
+  /** Generic in-app text prompts (see PromptRequest). */
+  promptRequest: PromptRequest | null;
 }
 
 const DEFAULT_UI: UiState = {
@@ -160,6 +192,8 @@ const DEFAULT_UI: UiState = {
   lastExport: null,
   optimizeTarget: null,
   previewActive: false,
+  confirmRequest: null,
+  promptRequest: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -204,6 +238,12 @@ export interface AppState extends UiState {
   setAssetName: (oldName: string, newName: string) => void;
   setPreviewMode: (enabled: boolean) => void;
   toggleFavorite: (componentId: string) => void;
+  /** Opens an in-app confirmation dialog (Tauri webviews ignore window.confirm). */
+  requestConfirm: (req: ConfirmRequest) => void;
+  /** Opens an in-app text prompt (Tauri webviews ignore window.prompt). */
+  requestPrompt: (req: PromptRequest) => void;
+  /** Dismisses any open confirm/prompt without acting. */
+  dismissRequests: () => void;
 
   // --- project lifecycle ---
   newProject: (name: string) => void;
@@ -497,6 +537,11 @@ export const useStore = create<AppState>((set, get) => {
         }
         return { favorites };
       }),
+
+    // ---------------- diálogos genéricos in-app ----------------
+    requestConfirm: (req) => set({ confirmRequest: req, promptRequest: null }),
+    requestPrompt: (req) => set({ promptRequest: req, confirmRequest: null }),
+    dismissRequests: () => set({ confirmRequest: null, promptRequest: null }),
 
     // ---------------- project lifecycle ----------------
     newProject: (name) => {

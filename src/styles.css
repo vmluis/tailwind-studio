@@ -381,6 +381,24 @@ button {
   color: white;
 }
 
+/* Acción destructiva: mismo lenguaje visual que primary, en rojo. */
+.tw-button-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: white;
+}
+
+.tw-button-danger:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.dark .tw-button-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: white;
+}
+
 .tw-button-ghost {
   background: transparent;
   border-color: transparent;

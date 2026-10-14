@@ -21,6 +21,7 @@ import { FontsDialog } from "./ui/dialogs/FontsDialog";
 import { FindReplaceDialog } from "./ui/dialogs/FindReplaceDialog";
 import { ComponentExportDialog } from "./ui/dialogs/ComponentExportDialog";
 import { OptimizeAssetDialog } from "./ui/dialogs/OptimizeAssetDialog";
+import { ConfirmDialog, PromptDialog } from "./ui/dialogs/ConfirmDialog";
 import { CodePanel } from "./ui/Inspector";
 import { PanelErrorBoundary } from "./ui/PanelErrorBoundary";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -126,27 +127,36 @@ export default function App() {
           // Regla del proyecto: preservar el trabajo del usuario. Cerrar con
           // cambios sin guardar (y sin projectDir, donde el autosave ni
           // siquiera actúa) perdería todo: confirmamos antes de salir.
-          void (async () => {
-            if (s.dirty) {
-              const choice = window.confirm(
-                "You have unsaved changes.\n\nOK = Save and close · Cancel = keep the app open",
-              );
-              if (!choice) return;
-              let dir = s.projectDir;
-              if (!dir) {
-                const picked = await open({ directory: true });
-                if (typeof picked === "string") {
-                  dir = picked.endsWith(".tws") ? picked : `${picked}/${s.project?.name ?? "project"}.tws`;
-                }
-              }
-              // Sin ubicación elegida no cerramos: cerrar ahora sería descartar
-              // el trabajo sin guardar, que es justo lo que queremos evitar.
-              if (!dir) return;
-              const saved = await s.saveProjectAs(dir);
-              if (!saved) return; // el guardado falló: no cerramos
-            }
-            await WebviewWindow.getCurrent().close();
-          })();
+          if (s.dirty) {
+            s.requestConfirm({
+              title: "Unsaved changes",
+              message:
+                "You have unsaved changes.\n\nSave them before closing, or cancel to keep the app open.",
+              confirmLabel: "Save and close",
+              cancelLabel: "Keep editing",
+              onConfirm: () => {
+                void (async () => {
+                  let dir = s.projectDir;
+                  if (!dir) {
+                    const picked = await open({ directory: true });
+                    if (typeof picked === "string") {
+                      dir = picked.endsWith(".tws")
+                        ? picked
+                        : `${picked}/${s.project?.name ?? "project"}.tws`;
+                    }
+                  }
+                  // Sin ubicación elegida no cerramos: cerrar ahora sería
+                  // descartar el trabajo sin guardar.
+                  if (!dir) return;
+                  const saved = await s.saveProjectAs(dir);
+                  if (!saved) return; // el guardado falló: no cerramos
+                  await WebviewWindow.getCurrent().close();
+                })();
+              },
+            });
+          } else {
+            void WebviewWindow.getCurrent().close();
+          }
           break;
         case "undo":
           s.undo();
@@ -428,6 +438,8 @@ export default function App() {
       <FindReplaceDialog />
       <ComponentExportDialog />
       <OptimizeAssetDialog />
+      <ConfirmDialog />
+      <PromptDialog />
     </div>
   );
 }

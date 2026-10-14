@@ -164,3 +164,21 @@ ficheros de depuración `zz-*.test.ts`). No son regresiones de esta auditoría.
 - **FP-05 · `headExtras` se emiten verbatim en la exportación:** es el comportamiento
   de importación documentado (「non-managed head elements preserved verbatim」).
   Riesgo residual aceptado y listado en known-limitations.
+
+### INC-18 · Los diálogos JS nativos (prompt/confirm) no funcionan en el webview de Tauri
+- **Estado:** Corregida. **Confirmada por el usuario en la app real** (el botón
+  «crear componente» del outline no hacía nada) + causa raíz: WKWebView no
+  implementa los paneles JS de WKUIDelegate, de modo que `window.prompt` /
+  `window.confirm` devuelven inmediatamente sin mostrar nada. El test e2e pasaba
+  porque el navegador real SÍ los implementa — falso negativo de tests en
+  navegador para código destinado al webview de Tauri.
+- **Impacto real:** 7 controles afectados, incluidos tres flujos destructivos
+  que quedaban «muertos» en la app empaquetada (borrar página, borrar
+  componente, reemplazo masivo) y la creación de componentes/etiquetas.
+- **Corrección:** diálogos genéricos in-app (`ConfirmDialog`/`PromptDialog`)
+  gestionados por `confirmRequest`/`promptRequest` en el store, con el `Modal`
+  y los estilos del proyecto; migrados los 7 sitios (outline, paleta de
+  comandos, etiquetado por doble clic, archivos ×2, find&replace, cerrar
+  ventana). Botón destructivo con variante `tw-button-danger`.
+- **Lección para tests:** los caminos con confirmaciones deben verificarse
+  mediante los modales in-app, no con `page.on("dialog")`.

@@ -178,8 +178,14 @@ test("outline create-component button turns the selection into a reusable compon
   const sectionRow = page.locator('.tw-outline-row:has(.tw-outline-tag:text-is("section"))').first();
   await sectionRow.click();
   await expect(createButton).toBeEnabled();
-  page.on("dialog", (d) => d.accept("Hero Block"));
   await createButton.click();
+
+  // El nombre se pide con un diálogo in-app (los window.prompt nativos no
+  // funcionan en el webview de Tauri).
+  const promptModal = page.getByRole("dialog", { name: "New component" });
+  await expect(promptModal).toBeVisible();
+  await promptModal.getByRole("textbox").fill("Hero Block");
+  await promptModal.getByRole("button", { name: "Create" }).click();
 
   // El store confirma y el componente aparece en la pestaña Archivos.
   await expect(page.getByRole("status")).toContainText("created");

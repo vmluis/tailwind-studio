@@ -191,12 +191,18 @@ function Outline() {
   const createComponent = (): void => {
     if (!canCreateComponent) return;
     // Nombre por defecto: la etiqueta visible del elemento (o su etiqueta
-    // HTML), igual que la paleta de comandos, para no obligar a teclear.
+    // HTML). El diálogo es in-app: window.prompt no muestra nada en el
+    // webview de Tauri (la acción quedaría «muerta»).
     const fallback = selectedNode?.label ?? selectedNode?.tag ?? "My Component";
-    const name = window.prompt("Component name:", fallback);
-    if (name && name.trim()) {
-      useStore.getState().createComponentFromSelection(name.trim());
-    }
+    useStore.getState().requestPrompt({
+      title: "New component",
+      message: "The selection becomes a reusable component instance.",
+      defaultValue: fallback,
+      confirmLabel: "Create",
+      onAccept: (name) => {
+        useStore.getState().createComponentFromSelection(name);
+      },
+    });
   };
 
   return (
@@ -486,8 +492,17 @@ function OutlineTree({
         }}
         onDoubleClick={() => {
           if (node.tag !== "body") {
-            const name = window.prompt("Label this element (shown in the outline):", node.label ?? "");
-            if (name !== null) useStore.getState().setLabel(node.id, name);
+            // Diálogo in-app (window.prompt no funciona en el webview de
+            // Tauri). allowEmpty permite borrar la etiqueta con un nombre
+            // vacío, igual que hacía el prompt nativo.
+            useStore.getState().requestPrompt({
+              title: "Element label",
+              message: "Shown in the outline. Leave it empty to remove the label.",
+              defaultValue: node.label ?? "",
+              confirmLabel: "Save",
+              allowEmpty: true,
+              onAccept: (name) => useStore.getState().setLabel(node.id, name),
+            });
           }
         }}
         onContextMenu={(e) => {

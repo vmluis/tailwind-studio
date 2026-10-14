@@ -85,5 +85,10 @@ alternative for each. Nothing here is hidden behind the UI.
     They are marked "requires manual run" in docs/testing/test-results.md.
     The e2e suite covers the engine, export pipeline and UI shell in a browser
     harness instead.
+19. **Los diálogos JavaScript nativos (`window.confirm`/`prompt`) no se muestran
+    en el webview de Tauri** (WKWebView). Por eso TODAS las confirmaciones y
+    peticiones de texto de la app usan diálogos internos in-app (mismo estilo,
+    cierre por Escape/backdrop). Cualquier control nuevo debe usar
+    `requestConfirm`/`requestPrompt` del store, nunca `window.confirm`.
 18. **History performance on very large documents** is measured (≈6ms per
     transaction at ~1800 elements) but not benchmarked on low-end hardware.

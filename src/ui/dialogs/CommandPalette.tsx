@@ -58,8 +58,14 @@ export function CommandPalette() {
         title: "Create Component from Selection…",
         section: "Edit",
         run: () => {
-          const name = window.prompt("Component name:", "My Component");
-          if (name) s().createComponentFromSelection(name);
+          const selected = s().selectedNode();
+          s().requestPrompt({
+            title: "New component",
+            message: "The selection becomes a reusable component instance.",
+            defaultValue: selected?.label ?? selected?.tag ?? "My Component",
+            confirmLabel: "Create",
+            onAccept: (name) => s().createComponentFromSelection(name),
+          });
         },
       },
       { id: "toggle-left", title: "Toggle Left Panel", section: "View", run: () => s().togglePanel("left") },

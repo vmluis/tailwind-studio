@@ -19,17 +19,29 @@ export function FindReplaceDialog() {
 
   const run = (): void => {
     if (!query.trim()) return;
-    if (scope === "page" && !window.confirm(`Replace in “${page.name}” only? This is undoable with ⌘Z.`)) return;
-    if (scope === "project" && !window.confirm("Replace across ALL pages? This is undoable with ⌘Z.")) return;
-    const res = useStore.getState().runFindReplace({
-      query,
-      replace,
-      scope,
-      pageId: scope === "page" ? page.id : null,
-      matchCase,
-      wholeToken,
+    // Confirmación in-app: window.confirm no muestra nada en el webview de
+    // Tauri, así que el reemplazo masivo se ejecutaría sin ninguna
+    // confirmación (o nunca, si el diálogo nativo devolviera false).
+    const confirmReplace = (): void => {
+      const res = useStore.getState().runFindReplace({
+        query,
+        replace,
+        scope,
+        pageId: scope === "page" ? page.id : null,
+        matchCase,
+        wholeToken,
+      });
+      setResult(res.replaced);
+    };
+    useStore.getState().requestConfirm({
+      title: "Replace matches?",
+      message:
+        scope === "page"
+          ? `Replace in “${page.name}” only? This is undoable with ⌘Z.`
+          : "Replace across ALL pages? This is undoable with ⌘Z.",
+      confirmLabel: "Replace",
+      onConfirm: confirmReplace,
     });
-    setResult(res.replaced);
   };
 
   return (

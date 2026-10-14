@@ -66,9 +66,13 @@ function PagesSection() {
               <IconButton
                 title="Delete page"
                 onClick={() => {
-                  if (window.confirm(`Delete page “${page.name}”? This cannot be undone except via undo.`)) {
-                    useStore.getState().deletePage(page.id);
-                  }
+                  useStore.getState().requestConfirm({
+                    title: `Delete page “${page.name}”?`,
+                    message: "This cannot be undone except via undo.",
+                    confirmLabel: "Delete",
+                    danger: true,
+                    onConfirm: () => useStore.getState().deletePage(page.id),
+                  });
                 }}
               >
                 <Icons.Trash />
@@ -222,9 +226,13 @@ function ComponentsSection() {
                 <IconButton
                   title="Delete definition"
                   onClick={() => {
-                    if (window.confirm(`Delete component “${def.name}”? Existing instances stay as detached elements.`)) {
-                      useStore.getState().deleteComponent(def.id);
-                    }
+                    useStore.getState().requestConfirm({
+                      title: `Delete component “${def.name}”?`,
+                      message: "Existing instances stay as detached elements.",
+                      confirmLabel: "Delete",
+                      danger: true,
+                      onConfirm: () => useStore.getState().deleteComponent(def.id),
+                    });
                   }}
                 >
                   <Icons.Trash />

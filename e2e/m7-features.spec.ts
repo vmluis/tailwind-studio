@@ -30,7 +30,6 @@ test("new page from template creates a full page", async ({ page }) => {
 });
 
 test("find & replace rewrites classes across the project", async ({ page }) => {
-  page.on("dialog", (d) => void d.accept());
   await page.goto("/");
   await page.waitForSelector(".tw-app");
   await page.locator(".tw-welcome-card input.tw-input").fill("FR");
@@ -46,6 +45,11 @@ test("find & replace rewrites classes across the project", async ({ page }) => {
   await frModal.locator("input").nth(0).fill("text-5xl");
   await frModal.locator("input").nth(1).fill("text-7xl");
   await frModal.getByRole("button", { name: "Replace" }).click();
+  // La confirmación ahora es un modal in-app (los window.confirm nativos no
+  // funcionan en el webview de Tauri).
+  const confirmModal = page.getByRole("dialog", { name: "Replace matches?" });
+  await expect(confirmModal).toBeVisible();
+  await confirmModal.getByRole("button", { name: "Replace" }).click();
   await page.waitForTimeout(600);
   expect(await htmlSource(page)).toContain("text-7xl");
   expect(await htmlSource(page)).not.toContain("text-5xl");

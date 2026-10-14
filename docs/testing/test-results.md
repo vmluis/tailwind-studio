@@ -275,3 +275,15 @@ Verificaciones específicas de las correcciones:
 el botón aparece deshabilitado sin selección, se habilita con la fila del
 outline seleccionada, crea la definición con el nombre del diálogo y la
 muestra en la pestaña Archivos. 160 unitarias + typecheck siguen en verde.
+
+### Diálogos in-app (INC-18) — corrección del botón del outline
+**PASS** — causa raíz del «botón no hace nada» reportado por el usuario en la app
+empaquetada: `window.prompt`/`window.confirm` no se muestran en el webview de
+Tauri (los e2e en navegador daban un falso negativo). Migrados los 7 sitios a
+diálogos in-app (`ConfirmDialog`/`PromptDialog` sobre `Modal`, estado
+`confirmRequest`/`promptRequest` en el store).
+- `tests/outline.spec.ts`: 8/8 (el nuevo test ya no depende de `page.on("dialog")`,
+  rellena el modal in-app).
+- `tests/m7-features.spec.ts`: find&replace actualizado para aceptar el modal de
+  confirmación; suite completa = 73 pasan / 7 fallos preexistentes idénticos a `main`.
+- 160 unitarias + typecheck en verde.
