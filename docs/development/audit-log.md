@@ -226,3 +226,25 @@ ficheros de depuración `zz-*.test.ts`). No son regresiones de esta auditoría.
 - **Prevención:** `e2e/settings-focus.spec.ts` teclea carácter a carácter en
   las secciones afectadas y comprueba foco + valor completo. Verificado que el
   test FALLA sin el fix (regresión real detectada) y pasa con él.
+
+### INC-21 · Fugas de atributos de editor en el código exportado
+- **Estado:** Corregida. **Reportado por el usuario**: `data-twprops` con todo el
+  texto de los props aparecía en el HTML exportado.
+- **Causa raíz:** el serializador filtraba por prefijo `data-tw-`, pero
+  `data-twprops` **no** lleva guión tras `tw` (`data-twpr…`), así que nunca se
+  filtraba. El test de higiene de exportación existente pasaba de forma vacua
+  porque el proyecto del arnés no tenía instancias de componente.
+- **Segundo bug encontrado en la misma línea:** `data-tw-scroll-anim` SÍ empezaba
+  por `data-tw-` y se borraba en la exportación, rompiendo el contrato
+  documentado (el runtime `assets/scroll-animations.js` no encontraba nada).
+- **Corrección:** conjunto explícito `EDITOR_ONLY_ATTRS` (`data-tw-id`,
+  `data-twprops`, `data-canvas`) compartido por `serialize.ts` y
+  `exportReact.ts`; el documento del lienzo los mantiene, la exportación y la
+  previsualización nunca. Los atributos de usuario (`data-role`, etc.) y
+  `data-tw-scroll-anim` se conservan.
+- **Prevención:** el arnés de exportación siembra ahora una instancia real y un
+  elemento con animación on-scroll; el e2e comprueba que `data-twprops` desaparece
+  y que `data-tw-scroll-anim` + `assets/scroll-animations.js` siguen presentes.
+  Verificado que el e2e FALLA con el filtro antiguo (reproduce la fuga exacta
+  del usuario) y pasa con el fix. Test unitario añadido en
+  `tests/parse-serialize.test.ts`.

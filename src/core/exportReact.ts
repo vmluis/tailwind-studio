@@ -89,6 +89,11 @@ function styleToObject(style: string): string {
   return `{{ ${decls.join(", ")} }}`;
 }
 
+/** Atributos exclusivos del editor que nunca se emiten en la exportación.
+ *  `data-tw-scroll-anim` NO está aquí: es contrato de exportación (lo consume
+ *  scroll-animations.js), igual que en serialize.ts. */
+const EDITOR_ONLY_ATTRS = new Set(["data-tw-id", "data-twprops", "data-canvas"]);
+
 function attrsToJsx(node: EditorNode): string {
   const parts: string[] = [];
   if (node.classes.length > 0) {
@@ -96,7 +101,7 @@ function attrsToJsx(node: EditorNode): string {
   }
   for (const [name, value] of Object.entries(node.attrs)) {
     if (name === "__rawContent" || name === "class") continue;
-    if (name.startsWith("data-tw-")) continue;
+    if (EDITOR_ONLY_ATTRS.has(name)) continue;
     const jsxName = jsxAttrName(name);
     if (name === "style") {
       parts.push(`style=${styleToObject(value)}`);

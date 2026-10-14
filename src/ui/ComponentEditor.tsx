@@ -66,12 +66,11 @@ export function ComponentEditor() {
   return (
     <div className="tw-comp-edit">
       <header className="tw-comp-edit-bar">
-        <span className="tw-comp-edit-title">
+        <span className="tw-comp-edit-title ml-24">
           Editing component: <strong>{def.name}</strong>
         </span>
         <span className="tw-comp-edit-hint">
-          Edits stay in a draft until you save. Style changes propagate to every instance when you update them
-          (instance content is preserved).
+          Edits stay in a draft until you save.
         </span>
         <div className="tw-comp-edit-actions">
           <button

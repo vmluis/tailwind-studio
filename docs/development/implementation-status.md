@@ -139,6 +139,15 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   `referencedAssetNames`, `makePathsAbsolute` ampliados) y el test de
   cumplimiento verifica `bg-[url(...)]` contra el runtime real de Tailwind.
 
+- **Higiene de exportación (INC-21)**: `data-twprops` (con todo el texto de los
+  props) ya no se filtra al exportar — el filtro por prefijo `data-tw-` no lo
+  cubría porque no lleva guión. Ahora hay un conjunto explícito de atributos de
+  editor (`data-tw-id`, `data-twprops`, `data-canvas`) compartido por el
+  serializador HTML y el de React; de paso se corrigió que
+  `data-tw-scroll-anim` se borraba en la exportación, rompiendo el contrato del
+  runtime de animaciones. El arnés de exportación siembra ahora una instancia
+  real para que la comprobación no sea vacua.
+
 ### Editor de componentes + sync que preserva contenido (petición del usuario)
 - **Editor dedicado**: desde Archivos → Components, cada definición tiene ahora
   botón **Edit** (lápiz). Abre una pantalla completa que carga SOLO ese

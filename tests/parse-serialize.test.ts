@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseHtml, parseFragment } from "../src/core/parse";
-import { serializeBodyContent, serializeNode } from "../src/core/serialize";
+import { serializeBodyContent, serializeNode, serializeNodes } from "../src/core/serialize";
 import { el, text, findById, nid } from "../src/core/types";
 import { unescapeHtmlText } from "../src/core/serialize";
 
@@ -122,5 +122,23 @@ describe("ids", () => {
     const root = el("div", { children: [child] });
     expect(findById(root, child.id)?.tag).toBe("span");
     expect(findById(root, "missing")).toBeNull();
+  });
+});
+
+describe("atributos de editor vs contrato de exportación", () => {
+  it("exporta sin data-tw-id ni data-twprops, pero con data-tw-scroll-anim", () => {
+    const { nodes } = parseFragment(
+      '<div data-twprops="{&quot;a&quot;:&quot;b&quot;}" data-tw-scroll-anim="fade-in_0.6s_ease-out_0s_1_normal" data-role="x">Hola</div>',
+    );
+    const node = nodes[0]!;
+    const canvas = serializeNodes(nodes, { includeIds: true });
+    expect(canvas).toContain("data-tw-scroll-anim"); // el lienzo lo necesita
+    const exported = serializeNodes(nodes);
+    expect(exported).not.toContain("data-tw-id");
+    expect(exported).not.toContain("data-twprops");
+    expect(exported).not.toContain("data-canvas");
+    expect(exported).toContain("data-tw-scroll-anim"); // contrato de exportación
+    expect(exported).toContain('data-role="x"'); // atributos de usuario se conservan
+    expect(node.tag).toBe("div");
   });
 });

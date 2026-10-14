@@ -47,6 +47,19 @@ window.runExport = async (options?: Partial<{
   walkTree(project.pages[0]!.root, (node) => {
     if (node.tag === "section") node.label = "Hero";
   });
+  // Instancia de componente real: lleva data-twprops, que NUNCA debe
+  // aparecer en el código exportado (regresión reportada por el usuario).
+  const { parseFragment } = await import("../src/core/parse");
+  const card = parseFragment('<div class="rounded-xl border p-6"><h3>Card title</h3></div>').nodes[0]!;
+  card.componentInstanceId = "comp_seed";
+  card.attrs["data-twprops"] = '{"prop_seed":"Card title"}';
+  project.pages[0]!.root.children.push(card);
+  // Animación on-scroll: data-tw-scroll-anim SÍ es contrato de exportación
+  // (lo consume assets/scroll-animations.js en el sitio publicado).
+  const scrollEl = parseFragment(
+    '<div class="mt-24" data-tw-scroll-anim="fade-in_0.6s_ease-out_0s_1_normal">Scroll me</div>',
+  ).nodes[0]!;
+  project.pages[0]!.root.children.push(scrollEl);
 
   const collected: { path: string; data_base64: string }[] = [];
   const report = await exportProject(

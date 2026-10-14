@@ -38,6 +38,9 @@ test.describe("export and generated site", () => {
     // ---- export hygiene ----
     expect(indexHtml).not.toContain("data-tw-id");
     expect(indexHtml).not.toContain("data-twprops");
+    // data-tw-scroll-anim SÍ debe exportarse: lo consume scroll-animations.js.
+    expect(indexHtml).toContain("data-tw-scroll-anim");
+    expect(indexHtml).toContain("assets/scroll-animations.js");
     expect(indexHtml).toContain('<link rel="stylesheet" href="assets/main.css">');
     expect(indexHtml).toContain("<h1");
     expect(indexHtml).toContain("Tailwind Studio lets you design");

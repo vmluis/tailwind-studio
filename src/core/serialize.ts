@@ -33,6 +33,14 @@ const VOID_TAGS = new Set([
 /** Raw-text elements: content is emitted verbatim. */
 const RAW_TEXT_TAGS = new Set(["script", "style"]);
 
+/**
+ * Atributos exclusivos del editor: NUNCA deben aparecer en el código
+ * exportado. Se listan explícitamente (en lugar de filtrar por el prefijo
+ * `data-tw-`) porque `data-tw-scroll-anim` SÍ es parte del contrato de
+ * exportación: lo consume `assets/scroll-animations.js` en el sitio publicado.
+ */
+const EDITOR_ONLY_ATTRS = new Set(["data-tw-id", "data-twprops", "data-canvas"]);
+
 export function escapeHtmlText(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -69,8 +77,10 @@ function serializeAttrs(node: EditorNode, opts: SerializeOptions): string {
   const parts: string[] = [];
   const attrNames = Object.keys(node.attrs).filter((k) => {
     if (k === "__rawContent") return false;
-    // Editor-only attributes never appear in exported HTML.
-    return opts.includeIds || !k.startsWith("data-tw-");
+    // El documento del lienzo (includeIds) mantiene los atributos de editor;
+    // la exportación y la previsualización NUNCA deben llevarlos.
+    if (opts.includeIds) return true;
+    return !EDITOR_ONLY_ATTRS.has(k);
   });
   for (const name of attrNames) {
     parts.push(`${name}="${escapeHtmlAttr(node.attrs[name] ?? "")}"`);
