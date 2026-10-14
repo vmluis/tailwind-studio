@@ -287,3 +287,9 @@ diálogos in-app (`ConfirmDialog`/`PromptDialog` sobre `Modal`, estado
 - `tests/m7-features.spec.ts`: find&replace actualizado para aceptar el modal de
   confirmación; suite completa = 73 pasan / 7 fallos preexistentes idénticos a `main`.
 - 160 unitarias + typecheck en verde.
+
+### Rebuild de producción tras la corrección de diálogos (INC-18)
+**PASS** — `pnpm tauri build` regenerado con el botón del outline funcional y
+los diálogos in-app:
+- `Tailwind Studio.app` (7.68 MiB) y `Tailwind Studio_0.1.0_aarch64.dmg` (5.51 MiB).
+- Smoke test: binario release vivo tras 7s, sin errores en stderr.
