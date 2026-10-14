@@ -139,6 +139,10 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   `referencedAssetNames`, `makePathsAbsolute` ampliados) y el test de
   cumplimiento verifica `bg-[url(...)]` contra el runtime real de Tailwind.
 
+- **Previsualización en navegador (INC-22)**: «Open in browser» abre ahora la
+  página ACTIVA (no siempre index.html). Si la activa está oculta y no se
+  exporta, cae a la portada en lugar de un 404. Helper puro `previewStartUrl`
+  con tests unitarios.
 - **Higiene de exportación (INC-21)**: `data-twprops` (con todo el texto de los
   props) ya no se filtra al exportar — el filtro por prefijo `data-tw-` no lo
   cubría porque no lleva guión. Ahora hay un conjunto explícito de atributos de

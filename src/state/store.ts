@@ -64,6 +64,7 @@ import { BUILTIN_COMPONENTS, type LibraryComponent } from "../core/components";
 import { createProject, validateProject, migrateProject, PROJECT_FILE } from "../core/project";
 import { mergeInstanceContent } from "../core/componentSync";
 import { exportProject, exportInvoke, type ExportOptions, type ExportReport } from "../core/export";
+import { previewStartUrl } from "../core/preview";
 import { importFromDirectory, importHtmlFiles, importInvoke, type ImportResult } from "../core/import";
 
 // ---------------------------------------------------------------------------
@@ -2207,9 +2208,12 @@ export const useStore = create<AppState>((set, get) => {
         });
         await invoke("start_preview_server", { dir: previewDir, port: PREVIEW_PORT });
         set({ previewActive: true });
+        // Abrir la página ACTIVA, no siempre la portada (si está oculta no se
+        // exporta: caemos a index.html para no acabar en un 404).
+        const previewUrl = previewStartUrl(get().activePage(), PREVIEW_PORT);
         const { openUrl } = await import("@tauri-apps/plugin-opener");
-        await openUrl(`http://127.0.0.1:${PREVIEW_PORT}/`);
-        get().setStatus(`Preview live at http://127.0.0.1:${PREVIEW_PORT}/ — edits reload automatically`, "success");
+        await openUrl(previewUrl);
+        get().setStatus(`Preview live at ${previewUrl} — edits reload automatically`, "success");
       } catch (err) {
         set({ previewActive: false });
         get().setStatus(`Preview failed: ${err instanceof Error ? err.message : String(err)}`, "error");

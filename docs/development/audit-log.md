@@ -248,3 +248,15 @@ ficheros de depuración `zz-*.test.ts`). No son regresiones de esta auditoría.
   Verificado que el e2e FALLA con el filtro antiguo (reproduce la fuga exacta
   del usuario) y pasa con el fix. Test unitario añadido en
   `tests/parse-serialize.test.ts`.
+
+### INC-22 · «Open in browser» abría siempre la portada
+- **Estado:** Corregida. **Reportado por el usuario**: la previsualización en el
+  navegador cargaba siempre la primera página en lugar de la seleccionada.
+- **Causa raíz:** `startBrowserPreview` abría `http://127.0.0.1:<port>/`
+  (raíz → `index.html`, la portada), ignorando la página activa.
+- **Corrección:** la URL de inicio es ahora la de la página activa
+  (`previewStartUrl`, helper puro en `src/core/preview.ts`); si la página activa
+  está oculta (no se exporta) se cae a `index.html` para no acabar en un 404.
+- **Prevención:** `tests/preview.test.ts` (página activa, oculta → index, sin
+  página → index). El arranque del servidor requiere Tauri, por lo que la
+  comprobación de extremo a extremo corresponde a la app empaquetada (QA).

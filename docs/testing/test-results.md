@@ -392,3 +392,9 @@ comprueba que `data-twprops` desaparece del HTML exportado mientras
 `data-tw-scroll-anim` y `assets/scroll-animations.js` se mantienen (verificado
 que falla con el filtro antiguo, reproduciendo la fuga exacta reportada).
 Bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB); smoke test OK.
+
+### «Open in browser» abre la página activa (INC-22)
+**PASS** — `tests/preview.test.ts` (3 tests: página activa, oculta → index.html,
+sin página → index.html). 200 unitarias; e2e completo 87 pasan / 7 fallos
+preexistentes. La comprobación de extremo a extremo (servidor Tauri + plugin
+opener) corresponde a la app empaquetada.
