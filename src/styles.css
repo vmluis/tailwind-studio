@@ -2471,3 +2471,86 @@ button {
 .tw-outline-node[data-selected="true"] .tw-outline-actions {
   display: inline-flex;
 }
+
+/* ---------------------------------------------------------------------------
+   Component editor (full-screen draft editor for one component)
+   --------------------------------------------------------------------------- */
+.tw-comp-edit {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+  background: var(--color-chrome-100);
+}
+
+.dark .tw-comp-edit {
+  background: var(--color-chrome-950, #09090b);
+}
+
+.tw-comp-edit-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-chrome-200);
+  background: var(--color-chrome-50);
+  flex: none;
+}
+
+.dark .tw-comp-edit-bar {
+  background: var(--color-chrome-900);
+  border-bottom-color: var(--color-chrome-700);
+}
+
+.tw-comp-edit-title {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tw-comp-edit-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--color-chrome-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tw-comp-edit-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.tw-comp-edit-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.tw-comp-edit-panel {
+  width: 280px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--color-chrome-200);
+}
+
+.tw-comp-edit-right {
+  width: 320px;
+  border-right: none;
+  border-left: 1px solid var(--color-chrome-200);
+}
+
+.dark .tw-comp-edit-panel {
+  border-color: var(--color-chrome-700);
+}
+
+.tw-comp-edit-canvas {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}

@@ -367,3 +367,17 @@ detectada) y pasa con el fix. Suite completa: 83 pasan / 7 fallos preexistentes.
 ### Rebuild de producción — fix de foco en modales (INC-20)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Editor de componentes y sync con preservación de contenido
+**PASS**:
+- `tests/componentSync.test.ts` (13 tests): merge por posición preservando
+  texto/src, nodos añadidos al final, sync vía store con dos instancias de
+  textos distintos (estilo propagado, contenido intacto), borrador
+  guardar/descartar y página activa sintética estable.
+- `e2e/component-editor.spec.ts` (4/4 en chromium + webkit): abre el editor
+  desde Archivos → verifica que el lienzo carga SOLO el componente, cierra sin
+  guardar, y guarda conservando la definición para seguir trabajando.
+- Suite completa: 87 pasan / 7 fallos preexistentes idénticos a `main`.
+- Nota: durante la implementación se detectó y corrigió un bucle infinito de
+  renders (referencia inestable en el selector de página activa sintética) y la
+  carga del componente como cuerpo del lienzo en lugar de su envoltorio.

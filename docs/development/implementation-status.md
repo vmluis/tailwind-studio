@@ -139,6 +139,27 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   `referencedAssetNames`, `makePathsAbsolute` ampliados) y el test de
   cumplimiento verifica `bg-[url(...)]` contra el runtime real de Tailwind.
 
+### Editor de componentes + sync que preserva contenido (petición del usuario)
+- **Editor dedicado**: desde Archivos → Components, cada definición tiene ahora
+  botón **Edit** (lápiz). Abre una pantalla completa que carga SOLO ese
+  componente, con biblioteca, outline, lienzo e inspector completos. Los cambios
+  viven en un borrador: **Save & close** los guarda en la definición,
+  **Close without saving** los descarta; desde el editor también puedes
+  **Update instances** y **Export component** (.twcomp individual).
+- **Sincronización por estilo**: al actualizar instancias se propaga estructura
+  y estilo de la definición preservando el CONTENIDO de cada instancia (textos e
+  imágenes). Los props solo se reaplican si la instancia los personalizó (antes
+  los props por defecto pisaban el texto de cada instancia).
+- **Bugs encontrados y corregidos durante la implementación**:
+  - La página activa sintética devolvía una referencia nueva en cada render →
+    bucle infinito de React (#185). Ahora se memoriza por identidad del
+    borrador.
+  - El borrador se cargaba ComoBody del lienzo, perdiendo el envoltorio del
+    componente: ahora el borrador es un documento completo y al guardar se
+    extrae el elemento raíz.
+- Tests: 13 nuevos unitarios (merge, sync con dos instancias, borrador
+  guardar/descartar, página activa) + 4 e2e del editor (chromium + webkit).
+
 ### Correcciones de la auditoría (rama `auditoria-correccion-integral`)
 Registro completo de incidencias en `docs/development/audit-log.md`.
 - **Inspector**: 13 controles de palabras clave emitían clases Tailwind

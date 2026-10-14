@@ -227,11 +227,22 @@ function ComponentsSection() {
                 <span className="tw-badge">{def.props.length}p</span>
               </span>
               <span className="tw-files-actions">
+                {/* Editor dedicado: abre una vista a pantalla completa con solo
+                    este componente, editable y con guardado/cierre. */}
+                <IconButton title="Edit component" onClick={() => useStore.getState().startComponentEdit(def.id)}>
+                  <Icons.Pencil />
+                </IconButton>
                 <IconButton title="Update all instances" onClick={() => useStore.getState().syncComponentInstances(def.id)}>
                   <Icons.Redo />
                 </IconButton>
                 <IconButton title="Insert instance" onClick={() => useStore.getState().insertComponentInstance(def.id)}>
                   <Icons.Plus />
+                </IconButton>
+                <IconButton
+                  title="Export this component (.twcomp)"
+                  onClick={() => void useStore.getState().exportComponentFile([def.id])}
+                >
+                  <Icons.Export />
                 </IconButton>
                 <IconButton
                   title="Delete definition"

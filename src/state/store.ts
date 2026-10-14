@@ -62,6 +62,7 @@ import { parseFragment, parseHtml } from "../core/parse";
 import { applyBackgroundEffect, setBackgroundImageToken } from "../core/bgFx";
 import { BUILTIN_COMPONENTS, type LibraryComponent } from "../core/components";
 import { createProject, validateProject, migrateProject, PROJECT_FILE } from "../core/project";
+import { mergeInstanceContent } from "../core/componentSync";
 import { exportProject, exportInvoke, type ExportOptions, type ExportReport } from "../core/export";
 import { importFromDirectory, importHtmlFiles, importInvoke, type ImportResult } from "../core/import";
 
@@ -219,6 +220,8 @@ export interface AppState extends UiState {
   /** Favorited library component ids (persisted in localStorage). */
   favorites: string[];
   history: History<Project>;
+  /** Borrador de edición de un componente (editor dedicado a pantalla completa). */
+  componentDraft: { defId: string; root: EditorNode } | null;
 
   // --- derived getters ---
   activePage: () => EditorPage | null;
@@ -326,6 +329,12 @@ export interface AppState extends UiState {
 
   // --- components ---
   createComponentFromSelection: (name: string) => ComponentDef | null;
+  /** Abre el editor dedicado de una definición de componente (borrador). */
+  startComponentEdit: (defId: string) => void;
+  /** Guarda el borrador en la definición y cierra el editor. */
+  saveComponentEdit: () => void;
+  /** Cierra el editor descartando el borrador. */
+  closeComponentEdit: () => void;
   insertComponentInstance: (defId: string, parentId?: string) => void;
   renameComponent: (defId: string, name: string) => void;
   deleteComponent: (defId: string) => void;
@@ -387,6 +396,8 @@ export interface AppState extends UiState {
 }
 
 let historyInstance: History<Project> | null = null;
+/** Historial propio del editor de componentes (el borrador no vive en el proyecto). */
+let draftHistoryInstance: History<{ root: EditorNode }> | null = null;
 
 function createHistory(): History<Project> {
   // The owner always reads the LIVE project from the store, so snapshots
@@ -401,6 +412,31 @@ function getHistory(): History<Project> {
   return historyInstance;
 }
 
+function createDraftHistory(): History<{ root: EditorNode }> {
+  return new History<{ root: EditorNode }>(() => ({
+    root: useStore.getState().componentDraft?.root as EditorNode,
+  }));
+}
+
+function getDraftHistory(): History<{ root: EditorNode }> {
+  if (!draftHistoryInstance) {
+    draftHistoryInstance = createDraftHistory();
+  }
+  return draftHistoryInstance;
+}
+
+function resetDraftHistory(): void {
+  draftHistoryInstance = createDraftHistory();
+}
+
+/**
+ * Caché de la página sintética del editor de componentes. Los selectores de
+ * Zustand necesitan una referencia ESTABLE entre renders (si no,
+ * useSyncExternalStore ve un snapshot nuevo en cada render → bucle infinito,
+ * error React #185). La identidad se invalida cuando cambia el borrador.
+ */
+let syntheticPageCache: { defId: string; root: EditorNode; page: EditorPage } | null = null;
+
 function resetHistory(): void {
   historyInstance = createHistory();
 }
@@ -409,6 +445,17 @@ export const useStore = create<AppState>((set, get) => {
   /** Applies a mutation to the active page root inside a history transaction. */
   function mutatePage(label: string, fn: (root: EditorNode) => EditorNode, coalesceKey?: string): void {
     const st = get();
+    // Editor de componentes abierto: las mutaciones se aplican al borrador
+    // (con su propio historial), nunca al proyecto.
+    if (st.componentDraft) {
+      const draft = st.componentDraft;
+      const history = getDraftHistory();
+      history.begin(label, coalesceKey);
+      const newRoot = fn(draft.root);
+      set({ componentDraft: { ...draft, root: newRoot } });
+      history.commit();
+      return;
+    }
     const project = st.project;
     const page = st.activePage();
     if (!project || !page) return;
@@ -459,10 +506,39 @@ export const useStore = create<AppState>((set, get) => {
     spacingMode: "padding" as const,
     favorites: loadFavorites(),
     history: undefined as unknown as History<Project>,
+    componentDraft: null,
 
     // ---------------- derived ----------------
     activePage: () => {
-      const { project, activePageId } = get();
+      const { project, activePageId, componentDraft } = get();
+      // Editor de componentes: la «página activa» es una vista sintética sobre
+      // el borrador, para que lienzo, inspector, outline y código operen sobre
+      // la definición que se está editando.
+      if (componentDraft && project) {
+        const def = project.components.find((c) => c.id === componentDraft.defId);
+        if (def) {
+          // Referencia estable mientras el borrador no cambie (ver nota arriba).
+          if (
+            syntheticPageCache &&
+            syntheticPageCache.defId === def.id &&
+            syntheticPageCache.root === componentDraft.root
+          ) {
+            return syntheticPageCache.page;
+          }
+          const page: EditorPage = {
+            id: `component:${def.id}`,
+            name: def.name,
+            fileName: `${def.id}.component`,
+            meta: { title: def.name, lang: "en", description: "" },
+            root: componentDraft.root,
+            css: "",
+            js: "",
+            headExtras: [],
+          };
+          syntheticPageCache = { defId: def.id, root: componentDraft.root, page };
+          return page;
+        }
+      }
       if (!project) return null;
       return project.pages.find((p) => p.id === activePageId) ?? project.pages[0] ?? null;
     },
@@ -630,7 +706,7 @@ export const useStore = create<AppState>((set, get) => {
 
     closeProject: () => {
       historyInstance = null;
-      set({ project: null, projectDir: null, activePageId: null, selectedIds: [], dirty: false });
+      set({ project: null, projectDir: null, activePageId: null, selectedIds: [], dirty: false, componentDraft: null });
     },
 
     setProjectName: (name) =>
@@ -1281,7 +1357,16 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     applyPageHtml: (html) => {
-      const { project, activePageId } = get();
+      const { project, activePageId, componentDraft } = get();
+      // Editor de componentes: el código edita el borrador de la definición.
+      if (componentDraft) {
+        const parsed = parseHtml(html);
+        const history = getDraftHistory();
+        history.begin("Edit component HTML");
+        set({ componentDraft: { ...componentDraft, root: parsed.root } });
+        history.commit();
+        return true;
+      }
       const page = get().activePage();
       if (!project || !page) return false;
       const parsed = parseHtml(html);
@@ -1408,6 +1493,71 @@ export const useStore = create<AppState>((set, get) => {
       return def;
     },
 
+    startComponentEdit: (defId) => {
+      const { project } = get();
+      if (!project) return;
+      const def = project.components.find((c) => c.id === defId);
+      if (!def) return;
+      resetDraftHistory();
+      // El borrador es un documento completo (body) que contiene la definición
+      // como único hijo: así el lienzo, el inspector, el outline y el editor de
+      // código funcionan sin cambios, y al guardar se extrae el elemento raíz.
+      const bodyRoot: EditorNode = {
+        id: `component-body:${def.id}`,
+        tag: "body",
+        attrs: {},
+        classes: [],
+        children: [cloneNode(def.root)],
+      };
+      set({
+        componentDraft: { defId, root: bodyRoot },
+        selectedIds: [],
+        statusMessage: {
+          text: `Editing component “${def.name}”. Save to keep the changes.`,
+          kind: "info",
+          at: Date.now(),
+        },
+      });
+    },
+    saveComponentEdit: () => {
+      const { project, componentDraft } = get();
+      if (!project || !componentDraft) return;
+      const def = project.components.find((c) => c.id === componentDraft.defId);
+      if (!def) return;
+      // La definición es un único elemento raíz: se extrae el primer elemento
+      // del documento borrador (el cuerpo actúa como escenario de edición).
+      const roots = componentDraft.root.children.filter(isElementNode);
+      if (roots.length === 0) {
+        get().setStatus(
+          "The component needs at least one root element to save.",
+          "error",
+        );
+        return;
+      }
+      const newRoot = roots[0]!;
+      const history = getHistory();
+      history.begin(`Edit component ${def.name}`);
+      set({
+        project: {
+          ...project,
+          components: project.components.map((c) =>
+            c.id === def.id ? { ...c, root: newRoot } : c,
+          ),
+          updatedAt: new Date().toISOString(),
+        },
+        componentDraft: null,
+        dirty: true,
+      });
+      history.commit();
+      get().setStatus(
+        `Saved “${def.name}”. Use “Update instances” to propagate to existing instances.`,
+        "success",
+      );
+    },
+    closeComponentEdit: () => {
+      set({ componentDraft: null, selectedIds: [] });
+      get().setStatus("Component editor closed without saving.", "info");
+    },
     insertComponentInstance: (defId, parentId) => {
       const { project } = get();
       const page = get().activePage();
@@ -1485,17 +1635,25 @@ export const useStore = create<AppState>((set, get) => {
         const root = cloneNode(page.root, true);
         walkTree(root, (node) => {
           if (node.componentInstanceId !== defId) return;
-          // Preserve prop values from the stored map.
+          // Prop values guardados en la instancia (para props declaradas).
           let props: Record<string, string> = {};
           try {
             props = JSON.parse(node.attrs["data-twprops"] ?? "{}") as Record<string, string>;
           } catch {
             props = {};
           }
-          const fresh = cloneNode(def.root);
+          // Estructura y estilo de la definición; CONTENIDO (textos e
+          // imágenes) de la instancia: cambia el estilo en todas partes sin
+          // pisar lo que el usuario haya escrito en cada una.
+          const fresh = mergeInstanceContent(def.root, node);
           fresh.componentInstanceId = defId;
+          // Los props solo se reaplican cuando la instancia los
+          // PERSONALIZÓ (valor distinto del de la definición). Los props se
+          // autocrean con el texto original, así que aplicarlos siempre pisaría
+          // el contenido propio de cada instancia con el de la definición.
           for (const prop of def.props) {
-            const value = props[prop.id] ?? prop.defaultValue;
+            const value = props[prop.id];
+            if (value === undefined || value === prop.defaultValue) continue;
             const target = findById(fresh, prop.targetNodeId);
             if (!target) continue;
             if (prop.type === "text") {
@@ -1527,7 +1685,10 @@ export const useStore = create<AppState>((set, get) => {
         dirty: true,
       });
       history.commit();
-      get().setStatus(`Updated ${updated} instance${updated === 1 ? "" : "s"} of ${def.name}.`, "success");
+      get().setStatus(
+        `Updated ${updated} instance${updated === 1 ? "" : "s"} of ${def.name} (styles propagated; content preserved).`,
+        "success",
+      );
     },
 
     setComponentPropValue: (instanceId, propId, value) => {
@@ -1890,7 +2051,18 @@ export const useStore = create<AppState>((set, get) => {
 
     // ---------------- history ----------------
     undo: () => {
-      const { project } = get();
+      const { project, componentDraft } = get();
+      if (componentDraft) {
+        const snapshot = getDraftHistory().undo({ root: componentDraft.root });
+        if (!snapshot) return;
+        set({ componentDraft: { ...componentDraft, root: structuredClone(snapshot.state.root) } });
+        const page = get().activePage();
+        if (page) {
+          const valid = get().selectedIds.filter((id) => findById(page.root, id));
+          set({ selectedIds: valid });
+        }
+        return;
+      }
       if (!project) return;
       const history = getHistory();
       const snapshot = history.undo(project);
@@ -1904,7 +2076,13 @@ export const useStore = create<AppState>((set, get) => {
       }
     },
     redo: () => {
-      const { project } = get();
+      const { project, componentDraft } = get();
+      if (componentDraft) {
+        const snapshot = getDraftHistory().redo({ root: componentDraft.root });
+        if (!snapshot) return;
+        set({ componentDraft: { ...componentDraft, root: structuredClone(snapshot.state.root) } });
+        return;
+      }
       if (!project) return;
       const history = getHistory();
       const snapshot = history.redo(project);
@@ -1912,11 +2090,13 @@ export const useStore = create<AppState>((set, get) => {
       set({ project: structuredClone(snapshot.state), dirty: true });
     },
     canUndo: () => {
-      const { project } = get();
+      const { project, componentDraft } = get();
+      if (componentDraft) return getDraftHistory().canUndo;
       return project ? getHistory().canUndo : false;
     },
     canRedo: () => {
-      const { project } = get();
+      const { project, componentDraft } = get();
+      if (componentDraft) return getDraftHistory().canRedo;
       return project ? getHistory().canRedo : false;
     },
 

@@ -21,6 +21,7 @@ import { FontsDialog } from "./ui/dialogs/FontsDialog";
 import { FindReplaceDialog } from "./ui/dialogs/FindReplaceDialog";
 import { ComponentExportDialog } from "./ui/dialogs/ComponentExportDialog";
 import { OptimizeAssetDialog } from "./ui/dialogs/OptimizeAssetDialog";
+import { ComponentEditor } from "./ui/ComponentEditor";
 import { ConfirmDialog, PromptDialog } from "./ui/dialogs/ConfirmDialog";
 import { CodePanel } from "./ui/Inspector";
 import { PanelErrorBoundary } from "./ui/PanelErrorBoundary";
@@ -379,6 +380,11 @@ export default function App() {
   const leftWidth = useStore((s) => s.leftWidth);
   const rightWidth = useStore((s) => s.rightWidth);
   const codeHeight = useStore((s) => s.codeHeight);
+  const componentDraft = useStore((s) => s.componentDraft);
+
+  // Editor dedicado de componente: reemplaza al shell principal hasta que se
+  // guarde o se cierre (ver ComponentEditor).
+  if (componentDraft) return <ComponentEditor />;
 
   return (
     <div className="tw-app">
