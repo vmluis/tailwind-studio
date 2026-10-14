@@ -464,3 +464,9 @@ escaneo; los rebuilds se serializan. 203 unitarias, 86/86 e2e.
 ### Rebuild de producción — INC-28 (compilación completa del preview)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Animaciones on-scroll (INC-29)
+**PASS** — tests unitarios nuevos: `buildSafelistCss` incluye
+`animate-[<encoded>]` para los elementos con `data-tw-scroll-anim` (solas y
+combinadas con el safelist del usuario). Verificado contra el runtime real de
+Tailwind que `@source inline` genera la regla. 205 unitarias, 86/86 e2e.

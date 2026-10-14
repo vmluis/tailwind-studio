@@ -413,3 +413,38 @@ describe("tokens", () => {
     expect(fixed!.settings.themeVars).toEqual([]);
   });
 });
+
+describe("safelist de animaciones on-scroll", () => {
+  it("incluye las clases animate-[...] que el runtime añadirá", () => {
+    // Las animaciones on-scroll se aplican en tiempo de ejecución: sin
+    // incluirlas en el @source inline, Tailwind no compilaría la regla y la
+    // animación no se vería en el preview ni en el sitio exportado.
+    const project = createProject("Safelist Anim");
+    project.pages[0]!.root.children[0] = {
+      id: "n1",
+      tag: "div",
+      attrs: { "data-tw-scroll-anim": "fade-in_0.6s_ease-out_0s_1_normal" },
+      classes: [],
+      children: [],
+    };
+    const css = buildSafelistCss(project);
+    expect(css).toContain("animate-[fade-in_0.6s_ease-out_0s_1_normal]");
+  });
+
+  it("combina el safelist del usuario con las animaciones", () => {
+    const project = createProject("Safelist Mix");
+    project.settings.safelist = ["lg:grid-cols-3"];
+    project.pages[0]!.root.children[0] = {
+      id: "n1",
+      tag: "section",
+      attrs: {},
+      classes: [],
+      children: [
+        { id: "n2", tag: "div", attrs: { "data-tw-scroll-anim": "bounce_1s_ease-in-out_0s_1_normal" }, classes: [], children: [] },
+      ],
+    };
+    const css = buildSafelistCss(project);
+    expect(css).toContain("lg:grid-cols-3");
+    expect(css).toContain("animate-[bounce_1s_ease-in-out_0s_1_normal]");
+  });
+});

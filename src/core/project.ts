@@ -14,6 +14,7 @@ import {
   SCHEMA_VERSION,
   defaultInputCss,
   nid,
+  walkTree,
   type EditorPage,
   type Project,
 } from "./types";
@@ -190,10 +191,23 @@ function sanitizeCssValue(value: string): string {
 
 /** Safelist CSS for v4 `@source inline()`. */
 export function buildSafelistCss(project: Project): string {
-  if (project.settings.safelist.length === 0) return "";
   const classes = project.settings.safelist.filter((c) => /^[\w:[\]&>*.()%$@!,'"_\-/ =+~#;^$]+$/.test(c));
+  // Las animaciones on-scroll se aplican EN TIEMPO DE EJECUCIÓN: el script
+  // `scroll-animations.js` añade la clase `animate-[...]` cuando el elemento
+  // entra en pantalla. Tailwind no ve esa clase al compilar (no está en el
+  // HTML), así que sin añadirla aquí la regla no existiría y la animación no
+  // se reproduciría en el sitio exportado ni en el preview.
+  for (const page of project.pages) {
+    walkTree(page.root, (node) => {
+      const encoded = node.attrs["data-tw-scroll-anim"];
+      if (typeof encoded === "string" && encoded.length > 0) {
+        classes.push(`animate-[${encoded}]`);
+      }
+    });
+  }
   if (classes.length === 0) return "";
-  const quoted = classes.map((c) => `"${c.replace(/"/g, '\\"')}"`).join(" ");
+  const unique = [...new Set(classes)];
+  const quoted = unique.map((c) => `"${c.replace(/"/g, '\\"')}"`).join(" ");
   return `@source inline(${quoted});`;
 }
 

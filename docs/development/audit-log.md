@@ -378,3 +378,22 @@ reescritura del documento vía fetch no-store). 86/86 e2e, 203 unitarias.
   rebuilds se encadenan (uno a la vez).
 - **Verificación**: compilación real del HTML del usuario (6 páginas, 18.6KB):
   207ms con TODAS las clases presentes; suite completa 203 unitarias + 86/86 e2e.
+
+### INC-29 · Animaciones on-scroll sin regla CSS (no se veían ni en preview ni en export)
+- **Estado:** Corregida. **Reportado por el usuario**: «las animaciones con
+  scroll into view no funcionan».
+- **Diagnóstico sobre el `.preview` real del usuario**: el atributo
+  `data-tw-scroll-anim` y el `scroll-animations.js` SÍ estaban en el HTML
+  exportado, pero el `main.css` contenía `.animate-[slide-left…]` y
+  `.animate-[fade-in…]` (las que aparecían como clase en el HTML) y **NO**
+  contenía `.animate-[rubber-band…]` — la de scroll. Motivo: la clase
+  `animate-[…]` solo existe cuando el script la añade AL HACER SCROLL, así que
+  Tailwind nunca la vio al compilar: la regla no existía y añadirla en tiempo de
+  ejecución no hacía nada. (En el lienzo SÍ funcionaba porque allí el runtime de
+  Tailwind compila en vivo y detecta la clase cuando aparece.)
+- **Corrección:** `buildSafelistCss` ahora recorre las páginas y añade al
+  `@source inline()` las clases `animate-[…]` de todos los elementos con
+  `data-tw-scroll-anim`, de modo que la regla se compile siempre. Verificado
+  contra el runtime real: con el `@source inline`, la regla aparece en el CSS.
+- **Tests:** dos unitarios nuevos (animación sola + combinada con el safelist
+  del usuario). 205 unitarias, 86/86 e2e.

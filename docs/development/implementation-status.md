@@ -163,6 +163,10 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   personalizado; «Open in browser» con el servidor levantado ya no lo reinicia,
   solo abre la página activa. Invariante del store: nuevo/abrir proyecto cierra
   el borrador de componentes.
+- **Animaciones on-scroll (INC-29)**: la clase `animate-[…]` de los elementos
+  con `data-tw-scroll-anim` se añadía solo en tiempo de ejecución, así que
+  Tailwind no la compilaba y la animación no se veía en preview/export.
+  Ahora `buildSafelistCss` incluye esas clases en el `@source inline()`.
 - **Compilación completa del preview (INC-28)**: diagnosticado sobre el
   `.preview` real del usuario (33 de 124 clases missing, botones en blanco):
   la compilación podía resolver a mitad de escaneo y devolver una hoja parcial.
