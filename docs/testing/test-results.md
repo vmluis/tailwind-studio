@@ -381,3 +381,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 - Nota: durante la implementación se detectó y corrigió un bucle infinito de
   renders (referencia inestable en el selector de página activa sintética) y la
   carga del componente como cuerpo del lienzo en lugar de su envoltorio.
+
+### Rebuild de producción — editor de componentes
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
