@@ -172,25 +172,30 @@ export function buildUtilityBase(spec: UtilitySpec, side: string, value: string)
 
   // Fraction shorthand (1/2 → w-1/2).
   if (/^\d+\/\d+$/.test(value)) return `${prefix}-${value}`;
-
   // Arbitrary values: passthrough brackets or recognized units/colors.
   if (/^\[.*\]$/.test(value)) return `${prefix}-${value}`;
+  if (/^-?[\d.]+$/.test(value)) {
+    return `${prefix}-${value}`;
+  }
+  // Unidades con sufijo reconocido → valor arbitrario entre corchetes.
   if (/^-?[\d.]+(px|rem|em|%|vh|vw|ch|ex|fr|deg|turn)$/.test(value)) return `${prefix}-[${value}]`;
   if (/^#[0-9a-fA-F]{3,8}$/.test(value)) return `${prefix}-[${value}]`;
   if (/^(rgb|hsl|oklch|color-mix|var)\(/.test(value)) return `${prefix}-[${value}]`;
-
-  if (/^-?[\d.]+$/.test(value)) {
-    if (value === "px" && prefix !== "border") return `${prefix}-px`;
-    if (value === "px" && prefix === "border") return "border-px";
-    return `${prefix}-${value}`;
-  }
+  // «px» como ancho de borde significa 1px: la utilidad es el prefijo solo
+  // (`border`, `border-x`, `border-t`…); `border-px` no existe en Tailwind.
+  if (value === "px" && prefix.startsWith("border")) return prefix;
   if (/^[a-zA-Z][a-zA-Z0-9-]*$/.test(value)) {
+    // max-width/max-height no admiten `auto` en Tailwind (max-w-auto no es una
+    // utilidad); el resto de palabras clave del desplegable sí son válidas.
+    if (value === "auto" && (prefix === "max-w" || prefix === "max-h")) return null;
     if (spec.scale === "spacing" && spec.id === "padding" && value === "auto") {
       return null; // padding:auto does not exist in CSS
     }
     if (value === "auto" && spec.scale === "spacing" && !["x", "y", "all"].includes(side)) {
       return null; // CSS has no auto for single sides.
     }
+    // gap no admite auto (CSS gap no tiene `auto`); padding se guarda arriba.
+    if (value === "auto" && spec.scale === "spacing" && spec.id === "gap") return null;
     return `${prefix}-${value}`;
   }
   return null;

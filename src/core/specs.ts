@@ -269,16 +269,20 @@ const ROUNDED_SIDES: Record<string, string> = {
   tl: "rounded-tl", tr: "rounded-tr", br: "rounded-br", bl: "rounded-bl",
 };
 
-/** Keywords shared by width/height/min/max controls. */
+/** Keywords shared by width/height controls. `none` NO es válido para
+ *  width/height en Tailwind (`w-none`/`h-none` no existen) y `auto` tampoco
+ *  lo es para max-* (`max-w-auto` no existe); cada spec declara lo suyo. */
 const SIZE_KEYWORDS: KeywordOption[] = [
-  { value: "auto", suffix: "auto" },
   { value: "full", suffix: "full" },
   { value: "screen", suffix: "screen" },
   { value: "min", suffix: "min" },
   { value: "max", suffix: "max" },
   { value: "fit", suffix: "fit" },
-  { value: "none", suffix: "none" },
 ];
+
+/** width/height añaden `auto`; max-width solo añade `none`. */
+const WH_SIZE_KEYWORDS: KeywordOption[] = [{ value: "auto", suffix: "auto" }, ...SIZE_KEYWORDS];
+const MAX_SIZE_KEYWORDS: KeywordOption[] = [...SIZE_KEYWORDS, { value: "none", suffix: "none" }];
 
 const ASPECT_KEYWORDS: KeywordOption[] = [
   { value: "auto", suffix: "auto" },
@@ -301,6 +305,11 @@ const BG_NON_COLOR_SUFFIXES = new Set([
   "repeat", "no-repeat", "repeat-x", "repeat-y", "round", "space",
   "fixed", "local", "scroll",
 ]);
+
+// Sufijos de text-wrap/whitespace: textColor debe excluirlos para no
+// tratar `text-wrap`, `text-nowrap`, `text-balance` o `text-pretty` como
+// colores (y borrarlos al aplicar un color de texto).
+const TEXT_WRAP_SUFFIXES = new Set(["wrap", "nowrap", "balance", "pretty"]);
 
 export const UTILITY_SPECS: UtilitySpec[] = [
   // ---------------------------- Layout ----------------------------
@@ -338,6 +347,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "flexDirection",
     label: "Flex Direction",
     section: "layout",
+    prefixMap: { all: "flex" },
+    defaultSide: "all",
     keywords: [
       { value: "row", suffix: "row" },
       { value: "col", suffix: "col" },
@@ -349,6 +360,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "flexWrap",
     label: "Flex Wrap",
     section: "layout",
+    prefixMap: { all: "flex" },
+    defaultSide: "all",
     keywords: [
       { value: "wrap", suffix: "wrap" },
       { value: "nowrap", suffix: "nowrap" },
@@ -359,18 +372,27 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "justifyContent",
     label: "Justify Content",
     section: "layout",
+    // El prefijo es obligatorio: `justify-start` y `items-start` son utilidades
+    // distintas, y sin prefijo ambas specs emitían la misma clase suelta
+    // (`start`), pisándose entre ellas al escribir.
+    prefixMap: { all: "justify" },
+    defaultSide: "all",
     keywords: JUSTIFY_KEYWORDS,
   },
   {
     id: "alignItems",
     label: "Align Items",
     section: "layout",
+    prefixMap: { all: "items" },
+    defaultSide: "all",
     keywords: ITEMS_KEYWORDS,
   },
   {
     id: "flexGrow",
     label: "Flex Grow",
     section: "layout",
+    prefixMap: { all: "grow" },
+    defaultSide: "all",
     keywords: [
       { value: "0", suffix: "0" },
       { value: "1", suffix: "1" },
@@ -381,6 +403,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "flexShrink",
     label: "Flex Shrink",
     section: "layout",
+    prefixMap: { all: "shrink" },
+    defaultSide: "all",
     keywords: [
       { value: "0", suffix: "0" },
       { value: "1", suffix: "1" },
@@ -417,7 +441,7 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "width",
     label: "Width",
     section: "sizing",
-    keywords: SIZE_KEYWORDS,
+    keywords: WH_SIZE_KEYWORDS,
     scale: "fraction",
     prefixMap: { all: "w" },
     defaultSide: "all",
@@ -427,7 +451,7 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "height",
     label: "Height",
     section: "sizing",
-    keywords: SIZE_KEYWORDS,
+    keywords: WH_SIZE_KEYWORDS,
     scale: "fraction",
     prefixMap: { all: "h" },
     defaultSide: "all",
@@ -448,6 +472,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     scale: "fraction",
     prefixMap: { all: "max-w" },
     defaultSide: "all",
+    // max-width admite `none` (max-width: none) pero NO `auto`.
+    keywords: MAX_SIZE_KEYWORDS,
   },
   {
     id: "minHeight",
@@ -464,15 +490,29 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     scale: "fraction",
     prefixMap: { all: "max-h" },
     defaultSide: "all",
+    // Igual que max-width: `none` válido, `auto` no.
+    keywords: MAX_SIZE_KEYWORDS,
   },
   {
     id: "aspectRatio",
     label: "Aspect Ratio",
     section: "sizing",
-    keywords: ASPECT_KEYWORDS,
-    scale: "length",
+    // Fracciones válidas como keywords (aspect-16/9…); sin escala numérica
+    // porque aspect-full/screen/min/max/fit NO existen. Un número suelto se
+    // envuelve en corchetes (`aspect-[4]`) mediante buildBase.
+    keywords: [
+      ...ASPECT_KEYWORDS,
+      { value: "16/9", suffix: "16/9", label: "16:9" },
+      { value: "4/3", suffix: "4/3", label: "4:3" },
+      { value: "3/2", suffix: "3/2", label: "3:2" },
+    ],
     prefixMap: { all: "aspect" },
     defaultSide: "all",
+    buildBase: (value) => {
+      if (/^\d+\/\d+$/.test(value)) return `aspect-${value}`;
+      if (/^-?[\d.]+$/.test(value)) return `aspect-[${value}]`;
+      return null; // keywords/otros: rutas genéricas
+    },
   },
 
   // ---------------------------- Spacing ----------------------------
@@ -514,6 +554,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "fontFamily",
     label: "Font Family",
     section: "typography",
+    prefixMap: { all: "font" },
+    defaultSide: "all",
     keywords: [
       { value: "sans", suffix: "sans", label: "Sans (ui-sans-serif, system-ui)" },
       { value: "serif", suffix: "serif", label: "Serif" },
@@ -587,6 +629,7 @@ export const UTILITY_SPECS: UtilitySpec[] = [
       const suffix = base.slice(5);
       if (TEXT_ALIGN_KEYWORDS.some((k) => k.suffix === suffix)) return null;
       if (FONT_SIZE_KEYWORDS.some((k) => k.suffix === suffix)) return null;
+      if (TEXT_WRAP_SUFFIXES.has(suffix)) return null;
       if (suffix.startsWith("[")) return parseArbitraryValue(suffix);
       return suffix;
     },
@@ -657,6 +700,10 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "textWrap",
     label: "Text Wrap",
     section: "typography",
+    // Utilidades text-wrap/text-nowrap/text-balance/text-pretty: sin prefijo
+    // se emitía `wrap`/`nowrap` sueltos, que no son clases de Tailwind.
+    prefixMap: { all: "text" },
+    defaultSide: "all",
     keywords: TEXT_WRAP_KEYWORDS,
   },
   {
@@ -763,8 +810,9 @@ export const UTILITY_SPECS: UtilitySpec[] = [
       { value: "no-repeat", suffix: "no-repeat" },
       { value: "repeat-x", suffix: "repeat-x" },
       { value: "repeat-y", suffix: "repeat-y" },
-      { value: "round", suffix: "round" },
-      { value: "space", suffix: "space" },
+      // Tailwind las llama bg-repeat-round / bg-repeat-space (no bg-round).
+      { value: "round", suffix: "repeat-round" },
+      { value: "space", suffix: "repeat-space" },
     ],
   },
 
@@ -950,6 +998,8 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     id: "blur",
     label: "Blur",
     section: "effects",
+    prefixMap: { all: "blur" },
+    defaultSide: "all",
     keywords: [
       { value: "none", suffix: "none" },
       { value: "sm", suffix: "sm" },

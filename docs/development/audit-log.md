@@ -182,3 +182,29 @@ ficheros de depuración `zz-*.test.ts`). No son regresiones de esta auditoría.
   ventana). Botón destructivo con variante `tw-button-danger`.
 - **Lección para tests:** los caminos con confirmaciones deben verificarse
   mediante los modales in-app, no con `page.on("dialog")`.
+
+### INC-19 · La tabla de specs del inspector seguía emitiendo clases inválidas (remesa 2)
+- **Estado:** Corregida. **Reportado por el usuario**: «justify content y align
+  items usan la misma clase».
+- **Causa raíz:** misma familia que INC-01 pero en specs que aparentemente no
+  necesitaban prefijo. Verificación exhaustiva con una sonda Playwright contra
+  el runtime Tailwind v4.3.3 REAL del proyecto (348 clases comprobadas): 19
+  combinadas inválidas. Segunda pasada con la colección sistemática de todo lo
+  que la UI puede emitir (keywords × desplegables × lados × variante): 7 specs
+  más sin prefijo + valores inválidos de desplegable.
+- **Corregido:**
+  - specs sin prefijo: `flexDirection`/`flexWrap` (→ flex-row/flex-wrap),
+    `flexGrow`/`flexShrink` (→ grow-0/shrink-0), `fontFamily` (→ font-sans),
+    `textWrap` (→ text-wrap/nowrap/balance/pretty), `blur` (→ blur-sm),
+    `justifyContent`/`alignItems` (→ justify-*/items-*).
+  - valores inválidos: `w-none`/`h-none` (none solo válido en max-*),
+    `max-w-auto`/`max-h-auto` (auto fuera del desplegable y del builder),
+    `gap-auto` (fuera del desplegable y del builder), `rounded-px`/`aspect-px`/
+    `rotate-px`/`translate-x-px` (px fuera de la escala length), `aspect-4`
+    (números → aspect-[n]), `border-px` (px → border/border-x… = 1px).
+  - `textColor.matchBase` excluye los sufijos de text-wrap (si no, aplicar un
+    color de texto borraba `text-wrap`/`text-nowrap`/`text-balance`/`text-pretty`).
+- **Prevención permanente:** `e2e/tailwind-spec-compliance.spec.ts` recolecta
+  TODA clase que el inspector puede emitir y verifica su existencia en el
+  runtime real de Tailwind. Si la tabla de specs se desvía de la especificación,
+  el test falla.

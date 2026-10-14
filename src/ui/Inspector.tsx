@@ -533,7 +533,12 @@ function withCurrentValue(
   return [...options, { value: current, label: `${current} (custom)` }];
 }
 
-function scaleOptionsFor(spec: UtilitySpec, themeColorNames: string[]): { value: string; label: string }[] {
+/**
+ * Opciones del desplegable numé/defracción de una spec. Exportada para que
+ * el test de especificación Tailwind (e2e) recorra exactamente lo que la UI
+ * puede emitir.
+ */
+export function scaleOptionsFor(spec: UtilitySpec, themeColorNames: string[]): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = [];
   if (spec.keywords) {
     for (const k of spec.keywords) out.push({ value: k.value, label: k.label ?? k.value });
@@ -542,7 +547,11 @@ function scaleOptionsFor(spec: UtilitySpec, themeColorNames: string[]): { value:
     case "spacing": {
       const steps = ["0", "0.5", "1", "1.5", "2", "3", "4", "5", "6", "8", "10", "12", "16", "20", "24"];
       for (const s of steps) out.push({ value: s, label: s === "0" ? "0" : s });
-      if (["all", "x", "y"].includes(spec.defaultSide ?? "all")) out.push({ value: "auto", label: "auto" });
+      // `auto` solo existe para margin (m/mx/my-auto) e inset (inset-auto);
+      // padding y gap no tienen auto en CSS/Tailwind.
+      if (["margin", "inset"].includes(spec.id) && ["all", "x", "y"].includes(spec.defaultSide ?? "all")) {
+        out.push({ value: "auto", label: "auto" });
+      }
       out.push({ value: "px", label: "1px" });
       break;
     }
@@ -551,6 +560,12 @@ function scaleOptionsFor(spec: UtilitySpec, themeColorNames: string[]): { value:
         { value: "1/4", label: "25%" }, { value: "3/4", label: "75%" }, { value: "full", label: "100%" },
         { value: "screen", label: "100vw" }, { value: "auto", label: "auto" }, { value: "min", label: "min-content" },
         { value: "max", label: "max-content" }, { value: "fit", label: "fit-content" });
+      // `max-w-auto`/`max-h-auto` no son utilidades de Tailwind: la opción
+      // «auto» solo se ofrece donde tiene sentido (width/height/min-*).
+      if (spec.id.startsWith("max")) {
+        const idx = out.findIndex((o) => o.value === "auto");
+        if (idx !== -1) out.splice(idx, 1);
+      }
       break;
     }
     case "number": {
@@ -581,7 +596,8 @@ function scaleOptionsFor(spec: UtilitySpec, themeColorNames: string[]): { value:
     case "gridCols":
       break;
     case "length": {
-      out.push({ value: "px", label: "1px" });
+      // Sin «px»: `rounded-px`, `aspect-px`, `rotate-px` y `translate-x-px`
+      // NO existen en Tailwind v4 (verificado contra el runtime del proyecto).
       break;
     }
     default:

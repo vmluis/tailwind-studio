@@ -120,6 +120,12 @@ Registro completo de incidencias en `docs/development/audit-log.md`.
   nombres legítimos con `..` interno; exportación blindada contra symlinks.
 - **App**: Cerrar con cambios sin guardar pide confirmación; sin fuga de blob
   URLs en el lienzo.
+- **Cumplimiento Tailwind (INC-19)**: todas las familias de keywords del
+  inspector emiten ahora utilidades válidas de Tailwind v4 (justify-*/items-*,
+  flex-*/grow-*/shrink-*, font-*, text-wrap, blur-*, max-w-none, aspect-16/9,
+  aspect-[4], border=1px…); valores inexistentes retirados de los desplegables
+  (w-none, max-w-auto, gap-auto, rounded-px, aspect-4). Guardia permanente:
+  `e2e/tailwind-spec-compliance.spec.ts` contra el runtime real.
 - **Outline**: botón «+» junto al buscador para crear un componente reutilizable
   con la selección actual (deshabilitado sin selección; nombre por defecto =
   etiqueta del elemento; confirmación por `prompt` como la paleta de comandos).

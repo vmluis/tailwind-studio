@@ -167,6 +167,71 @@ describe("inspector keyword families emit complete utilities", () => {
   });
 });
 
+// Regla general: ninguna familia de keywords puede emitir una clase que
+// Tailwind no reconozca. Estas son las familias donde el sufujo necesitaba
+// prefijo (verificado además contra el runtime real en
+// e2e/tailwind-spec-compliance.spec.ts).
+describe("inspector keyword families that need a prefix", () => {
+  const cases: [string, string, string][] = [
+    ["flexDirection", "row", "flex-row"],
+    ["flexDirection", "col-reverse", "flex-col-reverse"],
+    ["flexWrap", "wrap", "flex-wrap"],
+    ["flexWrap", "wrap-reverse", "flex-wrap-reverse"],
+    ["flexGrow", "0", "grow-0"],
+    ["flexShrink", "1", "shrink-1"],
+    ["fontFamily", "sans", "font-sans"],
+    ["fontFamily", "mono", "font-mono"],
+    ["textWrap", "wrap", "text-wrap"],
+    ["textWrap", "nowrap", "text-nowrap"],
+    ["textWrap", "balance", "text-balance"],
+    ["blur", "sm", "blur-sm"],
+    ["blur", "none", "blur-none"],
+    ["maxWidth", "none", "max-w-none"],
+    ["aspectRatio", "16/9", "aspect-16/9"],
+  ];
+  for (const [id, value, expected] of cases) {
+    it(`${id}: ${value} → ${expected}`, () => {
+      const spec = SPECS_BY_ID[id]!;
+      expect(writeProperty([], spec, { variants: [], side: "all", value })).toEqual([expected]);
+      expect(readProperty([expected], spec, [], "all").value).toBe(value);
+    });
+  }
+
+  it("justify-content y align-items no se pisan entre sí", () => {
+    // Regresión reportada por el usuario: sin prefijo ambas escribían `start`.
+    const justify = SPECS_BY_ID["justifyContent"]!;
+    const items = SPECS_BY_ID["alignItems"]!;
+    let classes = writeProperty([], items, { variants: [], side: "all", value: "center" });
+    classes = writeProperty(classes, justify, { variants: [], side: "all", value: "between" });
+    expect(classes).toEqual(expect.arrayContaining(["items-center", "justify-between"]));
+    expect(classes).not.toContain("center");
+    expect(readProperty(classes, items, [], "all").value).toBe("center");
+    expect(readProperty(classes, justify, [], "all").value).toBe("between");
+  });
+
+  it("rechaza valores que Tailwind no tiene", () => {
+    expect(buildUtilityBase(SPECS_BY_ID["maxWidth"]!, "all", "auto")).toBeNull(); // max-w-auto no existe
+    expect(buildUtilityBase(SPECS_BY_ID["maxHeight"]!, "all", "auto")).toBeNull();
+    expect(buildUtilityBase(SPECS_BY_ID["gap"]!, "all", "auto")).toBeNull(); // gap-auto no existe
+    expect(buildUtilityBase(SPECS_BY_ID["aspectRatio"]!, "all", "4")).toBe("aspect-[4]");
+    expect(buildUtilityBase(SPECS_BY_ID["width"]!, "all", "auto")).toBe("w-auto");
+    expect(buildUtilityBase(SPECS_BY_ID["margin"]!, "all", "auto")).toBe("m-auto");
+    // «px» como ancho de borde = 1px → el prefijo solo (`border`), no `border-px`.
+    expect(buildUtilityBase(SPECS_BY_ID["borderWidth"]!, "all", "px")).toBe("border");
+    expect(buildUtilityBase(SPECS_BY_ID["borderWidth"]!, "x", "px")).toBe("border-x");
+  });
+
+  it("text color no se come text-wrap", () => {
+    const color = SPECS_BY_ID["textColor"]!;
+    const out = writeProperty(["text-wrap", "text-balance", "text-red-500"], color, {
+      variants: [],
+      side: "all",
+      value: "blue-500",
+    });
+    expect(out).toEqual(["text-wrap", "text-balance", "text-blue-500"]);
+  });
+});
+
 // Regresión INC-03/INC-04: color de borde y de fondo comparten prefijo con
 // ancho/estilo/tamaño; la especificación de color no debe borrarlos.
 describe("inspector shared-prefix families", () => {

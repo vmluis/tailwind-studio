@@ -293,3 +293,13 @@ diálogos in-app (`ConfirmDialog`/`PromptDialog` sobre `Modal`, estado
 los diálogos in-app:
 - `Tailwind Studio.app` (7.68 MiB) y `Tailwind Studio_0.1.0_aarch64.dmg` (5.51 MiB).
 - Smoke test: binario release vivo tras 7s, sin errores en stderr.
+
+### Cumplimiento de specs Tailwind (INC-19)
+**PASS** — nuevo `e2e/tailwind-spec-compliance.spec.ts`: recolecta todas las
+clases que el inspector puede emitir (keywords + desplegables de escala, todos
+los lados, con y sin variante md, paleta completa de colores ≈ 400 clases) y
+verifica contra el runtime Tailwind v4.3.3 real que cada una existe.
+- 19 aserciones unitarias nuevas en `tests/classes.test.ts` (incluida la
+  regresión reportada: justify-content y align-items ya no comparten clase ni
+  se pisan entre sí).
+- Suite e2e completa: 75 pasan / 7 fallos preexistentes idénticos a `main`.
