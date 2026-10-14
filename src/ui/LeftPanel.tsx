@@ -172,6 +172,24 @@ function LibraryGroup({ title, children }: { title: string; children: React.Reac
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Abre el diálogo in-app para crear un componente reutilizable a partir de un
+ * elemento. Compartido por el botón de la cabecera del outline y por la
+ * acción de cada fila, para que ambos se comporten igual.
+ */
+function requestCreateComponent(node: EditorNode): void {
+  const fallback = node.label ?? node.tag ?? "My Component";
+  useStore.getState().requestPrompt({
+    title: "New component",
+    message: "The selection becomes a reusable component instance.",
+    defaultValue: fallback,
+    confirmLabel: "Create",
+    onAccept: (name) => {
+      useStore.getState().createComponentFromSelection(name);
+    },
+  });
+}
+
 function Outline() {
   const page = useStore((s) => s.activePage());
   const selectedIds = useStore((s) => s.selectedIds);
@@ -189,20 +207,8 @@ function Outline() {
   const canCreateComponent =
     selectedIds.length > 0 && !!selectedNode && isElementNode(selectedNode);
   const createComponent = (): void => {
-    if (!canCreateComponent) return;
-    // Nombre por defecto: la etiqueta visible del elemento (o su etiqueta
-    // HTML). El diálogo es in-app: window.prompt no muestra nada en el
-    // webview de Tauri (la acción quedaría «muerta»).
-    const fallback = selectedNode?.label ?? selectedNode?.tag ?? "My Component";
-    useStore.getState().requestPrompt({
-      title: "New component",
-      message: "The selection becomes a reusable component instance.",
-      defaultValue: fallback,
-      confirmLabel: "Create",
-      onAccept: (name) => {
-        useStore.getState().createComponentFromSelection(name);
-      },
-    });
+    if (!canCreateComponent || !selectedNode) return;
+    requestCreateComponent(selectedNode);
   };
 
   return (
@@ -552,6 +558,17 @@ function OutlineTree({
         ) : null}
         {parentId === null ? null : (
           <span className="tw-outline-actions">
+            <IconButton
+              title="Create component from this element"
+              onClick={() => {
+                // La acción trabaja sobre la selección del store: primero
+                // seleccionamos esta fila (igual que Duplicar/Borrar).
+                useStore.getState().select([node.id]);
+                requestCreateComponent(node);
+              }}
+            >
+              <Icons.Plus />
+            </IconButton>
             <IconButton
               title="Move up"
               disabled={siblingIndex <= 0}

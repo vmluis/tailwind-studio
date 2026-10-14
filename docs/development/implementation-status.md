@@ -159,4 +159,8 @@ Registro completo de incidencias en `docs/development/audit-log.md`.
 - **Outline**: botón «+» junto al buscador para crear un componente reutilizable
   con la selección actual (deshabilitado sin selección; nombre por defecto =
   etiqueta del elemento; confirmación por `prompt` como la paleta de comandos).
-  Cubierto por e2e (8/8 en `e2e/outline.spec.ts`).
+  Además, la misma acción está disponible en las acciones de cada fila del
+  outline (hover sobre la fila, junto a reordenar/duplicar/borrar), para que
+  nunca dependa de un único punto de entrada. Ambos caminos comparten
+  `requestCreateComponent` y el diálogo in-app. Cubierto por e2e (8/8 en
+  `e2e/outline.spec.ts`, incluido el botón de fila).

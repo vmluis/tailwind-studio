@@ -341,3 +341,14 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 ### Rebuild de producción — remesa 2 de assets
 **PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Botón de crear componente: verificación y refuerzo (informe del usuario)
+El usuario reportó que el botón «había desaparecido». Verificado: el botón
+existe y es visible tanto en el dev server como en el build de producción real
+(`vite preview`, modo producción de React, 24×24, opacidad 1, sin errores de
+página salvo el ruido conocido de hidratación en dev), y los e2e pasan en
+chromium y webkit. Como la app guarda la instancia en ejecución tras un rebuild
+(relanzar necesario) y para que el acceso no dependa de un solo punto, se añadió
+la misma acción a las acciones de cada fila del outline (hover → «Create
+component from this element»), compartiendo la lógica con la cabecera.
+Cobertura: `e2e/outline.spec.ts` ahora prueba ambos accesos (8/8).

@@ -191,4 +191,16 @@ test("outline create-component button turns the selection into a reusable compon
   await expect(page.getByRole("status")).toContainText("created");
   await page.getByRole("tab", { name: "Files" }).click();
   await expect(page.locator(".tw-files-name", { hasText: "Hero Block" }).first()).toBeVisible();
+
+  // El mismo acceso existe como acción de fila (visible al hacer hover sobre la
+  // fila), junto a las flechas de reordenar.
+  await page.getByRole("tab", { name: "Outline" }).click();
+  const rowButton = page
+    .locator('.tw-outline-row:has(.tw-outline-tag:text-is("section"))')
+    .first()
+    .getByRole("button", { name: "Create component from this element" });
+  await rowButton.hover();
+  await rowButton.click();
+  await expect(page.getByRole("dialog", { name: "New component" })).toBeVisible();
+  await page.getByRole("dialog", { name: "New component" }).getByRole("button", { name: "Cancel" }).click();
 });
