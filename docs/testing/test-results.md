@@ -303,3 +303,7 @@ verifica contra el runtime Tailwind v4.3.3 real que cada una existe.
   regresión reportada: justify-content y align-items ya no comparten clase ni
   se pisan entre sí).
 - Suite e2e completa: 75 pasan / 7 fallos preexistentes idénticos a `main`.
+
+### Rebuild de producción tras INC-19 (specs del inspector)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.68 MiB + DMG 5.51 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
