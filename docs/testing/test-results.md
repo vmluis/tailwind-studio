@@ -460,3 +460,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 páginas, 18.6KB): 207ms, todas las clases presentes (antes faltaban 33 de 124
 en el `main.css` en disco). El compilador ahora exige el marcador de fin de
 escaneo; los rebuilds se serializan. 203 unitarias, 86/86 e2e.
+
+### Rebuild de producción — INC-28 (compilación completa del preview)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
