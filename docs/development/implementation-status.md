@@ -103,6 +103,12 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
 - tauri-driver automation of the packaged app → not set up; e2e uses the
   browser harness + Playwright instead.
 
+- **Foco en diálogos (INC-20)**: el `Modal` ya no roba el foco en cada render
+  (el listener de Escape usa una ref; el foco solo al montar), lo que impedía
+  escribir en Project settings tras la primera letra. Editar tokens de color o
+  de fuente tampoco los reordena al final de la lista. Cubierto por
+  `e2e/settings-focus.spec.ts` (verificado: falla sin el fix).
+
 ### Peticiones de usuario sobre assets y fondos (rama `auditoria-correccion-integral`)
 - **Lista de assets rediseñada**: filas verticales con miniatura pequeña a la
   izquierda y nombre a la derecha; las opciones (optimizar, insertar, renombrar,

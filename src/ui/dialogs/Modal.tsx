@@ -17,18 +17,31 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  // El cierre por Escape usa siempre la última versión del callback sin
+  // re-suscribir el listener (y sin re-ejecutar el efecto de foco).
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
-    ref.current?.focus();
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, []);
+
+  // Foco SOLO al abrir. Antes este efecto dependía de `onClose` (identidad nueva
+  // en cada render), así que cada tecla en un input vinculado al store
+  // re-ejecutaba el efecto y devolvía el foco al diálogo: el usuario perdía el
+  // foco tras una sola letra.
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
 
   return (
     <div className="tw-modal-backdrop" onPointerDown={(e) => {

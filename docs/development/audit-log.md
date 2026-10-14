@@ -208,3 +208,21 @@ ficheros de depuración `zz-*.test.ts`). No son regresiones de esta auditoría.
   TODA clase que el inspector puede emitir y verifica su existencia en el
   runtime real de Tailwind. Si la tabla de specs se desvía de la especificación,
   el test falla.
+
+### INC-20 · El modal robaba el foco en cada render (no se podía escribir en Ajustes)
+- **Estado:** Corregida. **Reportado por el usuario en la app**: «al ir a
+  escribir, pone una letra y se pierde el foco del input».
+- **Causa raíz:** el efecto de `Modal` (listener de Escape + `ref.focus()`)
+  dependía de `onClose`, que es una arrow nueva en cada render del diálogo.
+  Cada tecla en un input vinculado al store actualizaba el proyecto →
+  re-render → el efecto se re-ejecutaba → `focus()` devolvía el foco al
+  contenedor del modal. Por eso solo ocurría en las secciones cuyos inputs
+  escriben en el store (colores, fuentes, nombres de página) y no en las de
+  estado local.
+- **Corrección:** el listener de Escape usa una ref al último callback (sin
+  re-suscribirse) y el foco se aplica SOLO al montar. Además, editar un token
+  de color/fuente ya no lo mueve al final de la lista (reemplazo in situ en el
+  store), evitando reordenamientos al teclear.
+- **Prevención:** `e2e/settings-focus.spec.ts` teclea carácter a carácter en
+  las secciones afectadas y comprueba foco + valor completo. Verificado que el
+  test FALLA sin el fix (regresión real detectada) y pasa con él.

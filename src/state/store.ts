@@ -1758,11 +1758,16 @@ export const useStore = create<AppState>((set, get) => {
     addThemeColor: (name, value) =>
       set((s) => {
         if (!s.project) return {};
-        const colors = s.project.settings.themeColors.filter((c) => c.name !== name);
+        const settings = s.project.settings;
+        // Reemplazo in situ si el token ya existe (editar no debe moverlo al
+        // final de la lista en cada tecla); si no, se añade.
+        const themeColors = settings.themeColors.some((c) => c.name === name)
+          ? settings.themeColors.map((c) => (c.name === name ? { ...c, value } : c))
+          : [...settings.themeColors.filter((c) => c.name !== name), { name, value }];
         return {
           project: {
             ...s.project,
-            settings: { ...s.project.settings, themeColors: [...colors, { name, value }] },
+            settings: { ...settings, themeColors },
             updatedAt: new Date().toISOString(),
           },
           dirty: true,
@@ -1786,13 +1791,15 @@ export const useStore = create<AppState>((set, get) => {
     addThemeFont: (name, value) =>
       set((s) => {
         if (!s.project) return {};
+        const settings = s.project.settings;
+        // Igual que los colores: reemplazo in situ, sin reordenar la lista.
+        const themeFonts = settings.themeFonts.some((f) => f.name === name)
+          ? settings.themeFonts.map((f) => (f.name === name ? { ...f, value } : f))
+          : [...settings.themeFonts.filter((f) => f.name !== name), { name, value }];
         return {
           project: {
             ...s.project,
-            settings: {
-              ...s.project.settings,
-              themeFonts: [...s.project.settings.themeFonts.filter((f) => f.name !== name), { name, value }],
-            },
+            settings: { ...settings, themeFonts },
             updatedAt: new Date().toISOString(),
           },
           dirty: true,
