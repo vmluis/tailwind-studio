@@ -450,3 +450,7 @@ llevan `?v=…`; sin él, URLs limpias. 203 unitarias, 86/86 e2e.
 ### Rebuild de producción — INC-26 (preview anti-caché + enlaces)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Rebuild de producción — INC-27
+**PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
