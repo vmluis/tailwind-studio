@@ -363,3 +363,7 @@ carácter a carácter en colores de tema, nombres de página y fuentes de tema,
 comprobando que el foco nunca se pierde y el valor completo se conserva.
 Comprobado además que la suite FALLA con el `Modal` anterior (regresión
 detectada) y pasa con el fix. Suite completa: 83 pasan / 7 fallos preexistentes.
+
+### Rebuild de producción — fix de foco en modales (INC-20)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
