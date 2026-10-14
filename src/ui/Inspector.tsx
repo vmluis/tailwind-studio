@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../state/store";
 import { readProperty } from "../core/inspector";
+import { findBackgroundImage, readBackgroundEffect, BG_EFFECT_CLASSES } from "../core/bgFx";
 import { UTILITY_SPECS, type SectionId, type UtilitySpec } from "../core/specs";
 import { DEFAULT_PALETTE, swatchColor } from "../core/colors";
 import { isElementNode, type EditorNode } from "../core/types";
@@ -355,6 +356,17 @@ function SpecRow({
 
   const apply = (value: string | null): void => {
     if (!node) return;
+    // Familias multiclase: se escriben con acciones dedicadas del store en
+    // lugar del genérico writeProperty (la imagen y el efecto coordinan una
+    // capa ::before).
+    if (spec.id === "bgImage") {
+      useStore.getState().setBackgroundImage(node.id, value);
+      return;
+    }
+    if (spec.id === "bgFx") {
+      useStore.getState().setBackgroundEffect(node.id, value);
+      return;
+    }
     useStore.getState().applyUtility(spec.id, side, value);
   };
 
@@ -411,6 +423,16 @@ const SIDE_LABELS: Record<string, string> = {
   bl: "Bottom-left",
 };
 
+const BG_EFFECT_LABELS: Record<string, string> = {
+  "before:blur-sm": "Blur · sm",
+  "before:blur-md": "Blur · md",
+  "before:blur-lg": "Blur · lg",
+  "before:blur-xl": "Blur · xl",
+  "before:drop-shadow-sm": "Shadow · sm",
+  "before:drop-shadow-md": "Shadow · md",
+  "before:drop-shadow-lg": "Shadow · lg",
+};
+
 function SpecControl({
   spec,
   value,
@@ -423,10 +445,33 @@ function SpecControl({
   apply: (value: string | null) => void;
 }) {
   const project = useStore((s) => s.project);
+  const selectedNode = useStore((s) => s.selectedNode());
   const [draft, setDraft] = useState<string>(value ?? "");
   useEffect(() => {
     setDraft(value ?? "");
   }, [value]);
+
+  // ---- efectos sobre la imagen de fondo (capa ::before) ----
+  if (spec.id === "bgFx") {
+    const classes = selectedNode?.classes ?? [];
+    const hasImage = findBackgroundImage(classes) !== null;
+    const current = readBackgroundEffect(classes);
+    if (!hasImage) {
+      return <p className="tw-spec-hint">Set a background image first.</p>;
+    }
+    return (
+      <Select
+        value={current}
+        onChange={(v) => apply(v === "" ? null : v)}
+        allowEmpty
+        emptyLabel="None"
+        options={BG_EFFECT_CLASSES.map((token) => ({
+          value: token,
+          label: BG_EFFECT_LABELS[token] ?? token,
+        }))}
+      />
+    );
+  }
 
   // ---- imagen de fondo desde un asset del proyecto ----
   // (familias con selector de asset: se implementan en la spec como

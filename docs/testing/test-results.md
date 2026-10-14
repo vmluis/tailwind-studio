@@ -324,3 +324,16 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 ### Rebuild de producción con las mejoras de assets
 **PASS** — bundle regenerado (`Tailwind Studio.app` 7.68 MiB + DMG 5.51 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Remesa 2 de assets: conflictos de fondo, efectos, placeholder e inserción
+**PASS**:
+- 189 unitarias (+8 en el nuevo `tests/bgfx.test.ts`: capa ::before, ida y
+  vuelta de blur/sombra, cambio de imagen con efecto activo, y la regresión
+  bg-size/position/repeat ↔ bg-[url(...)]).
+- `e2e/tailwind-spec-compliance.spec.ts` ampliado con todas las clases de la
+  capa (`before:absolute`, `before:inset-0`, `before:-z-10`,
+  `before:content-['']`, `before:bg-cover`, `before:bg-[url(photo.jpg)]`,
+  `before:blur-md`, `before:drop-shadow-lg`): todas existen en el runtime real.
+- Suite e2e completa: 75 pasan / 7 fallos preexistentes idénticos a `main`.
+- Verificación visual pendiente en app empaquetada (QA): capa de blur/sombra
+  del fondo, tamaño por defecto de la imagen insertada, posición de inserción.

@@ -59,6 +59,7 @@ import { rename } from "./fs";
 import { invalidateAsset } from "./assets";
 import { SPECS_BY_ID, type SectionId } from "../core/specs";
 import { parseFragment, parseHtml } from "../core/parse";
+import { applyBackgroundEffect, setBackgroundImageToken } from "../core/bgFx";
 import { BUILTIN_COMPONENTS, type LibraryComponent } from "../core/components";
 import { createProject, validateProject, migrateProject, PROJECT_FILE } from "../core/project";
 import { exportProject, exportInvoke, type ExportOptions, type ExportReport } from "../core/export";
@@ -300,6 +301,10 @@ export interface AppState extends UiState {
   resizeElement: (id: string, widthPx: number | null, heightPx: number | null) => void;
   /** Spacing drag handle: sets a padding/margin side (coalesced per drag). */
   adjustSpacing: (id: string, prop: "padding" | "margin", side: string, value: string) => void;
+  /** Sets the background image from a project asset (layer-aware). */
+  setBackgroundImage: (nodeId: string, value: string | null) => void;
+  /** Applies a blur/drop-shadow effect to the background layer only. */
+  setBackgroundEffect: (nodeId: string, effect: string | null) => void;
 
   // --- animations ---
   /** Applies an animation config to the selected element. */
@@ -1223,6 +1228,30 @@ export const useStore = create<AppState>((set, get) => {
         },
         `spacing-${id}-${prop}-${side}`,
       );
+    },
+    setBackgroundImage: (nodeId, value) => {
+      const page = get().activePage();
+      if (!page) return;
+      const node = findById(page.root, nodeId);
+      if (!node || !isElementNode(node)) return;
+      // Cálculo fuera de la transacción: si hay efecto activo la imagen debe
+      // recolocarse en la capa ::before, no como clase plana.
+      const next = setBackgroundImageToken(node.classes, value);
+      if (next.join(" ") === node.classes.join(" ")) return;
+      mutateNode(nodeId, value ? "Set background image" : "Remove background image", (n) => {
+        n.classes = next;
+      });
+    },
+    setBackgroundEffect: (nodeId, effect) => {
+      const page = get().activePage();
+      if (!page) return;
+      const node = findById(page.root, nodeId);
+      if (!node || !isElementNode(node)) return;
+      const next = applyBackgroundEffect(node.classes, effect);
+      if (next.join(" ") === node.classes.join(" ")) return;
+      mutateNode(nodeId, effect ? "Apply background effect" : "Remove background effect", (n) => {
+        n.classes = next;
+      });
     },
 
     resizeElement: (id, widthPx, heightPx) => {

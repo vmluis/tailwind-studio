@@ -66,6 +66,9 @@ export interface UtilitySpec {
   buildBase?: (value: string, side: string) => string | null;
   /** Extra prefixes that must be removed when this property is set. */
   extraConflicts?: string[];
+  /** Tokens this base never belongs to, even if they match the prefix
+   *  pattern (used when several specs share one prefix family). */
+  rejectBase?: (base: string) => boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -762,8 +765,10 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     // un selector; el canvas los incrusta como data URL y la exportación los
     // copia). El valor `null` elimina la imagen de fondo.
     matchBase: (base) => {
-      if (!base.startsWith("bg-[")) return null;
-      const inner = parseArbitraryValue(base.slice(3));
+      // Plana (bg-[url(…)]) o en la capa de efectos (before:bg-[url(…)]).
+      const layer = base.startsWith("before:bg-[");
+      if (!layer && !base.startsWith("bg-[")) return null;
+      const inner = parseArbitraryValue(base.slice(layer ? "before:bg-".length : 3));
       if (inner === null) return null;
       const m = inner.match(/^url\((.*)\)$/);
       if (!m) return null;
@@ -780,6 +785,15 @@ export const UTILITY_SPECS: UtilitySpec[] = [
       return null;
     },
     docs: "Uses a project asset as background image. Pick one below; clear to remove.",
+  },
+  {
+    id: "bgFx",
+    label: "Background Effects",
+    section: "background",
+    // Sin keywords/scale: el control es específico (selector de efectos) y la
+    // escritura la hace una acción dedicada del store sobre una capa
+    // ::before, para que blur/sombra no toquen el contenido del elemento.
+    docs: "Blur/shadow applied only to the background image (a ::before layer). Requires a background image.",
   },
   {
     id: "bgGradient",
@@ -807,6 +821,9 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     section: "background",
     prefixMap: { all: "bg" },
     defaultSide: "all",
+    // bg-[url(...)] es background-image (spec bgImage), no tamaño: sin este
+    // rechazo, cambiar el tamaño borraba la imagen de fondo.
+    rejectBase: (base) => base.startsWith("bg-[url("),
     keywords: [
       { value: "auto", suffix: "auto" },
       { value: "cover", suffix: "cover" },
@@ -819,6 +836,7 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     section: "background",
     prefixMap: { all: "bg" },
     defaultSide: "all",
+    rejectBase: (base) => base.startsWith("bg-[url("),
     keywords: [
       { value: "center", suffix: "center" },
       { value: "top", suffix: "top" },
@@ -833,6 +851,7 @@ export const UTILITY_SPECS: UtilitySpec[] = [
     section: "background",
     prefixMap: { all: "bg" },
     defaultSide: "all",
+    rejectBase: (base) => base.startsWith("bg-[url("),
     keywords: [
       { value: "repeat", suffix: "repeat" },
       { value: "no-repeat", suffix: "no-repeat" },

@@ -173,13 +173,14 @@ function AssetsSection() {
                   title="Insert as image"
                   disabled={asset.kind !== "image" && asset.kind !== "svg"}
                   onClick={() => {
-                    const page = useStore.getState().activePage();
-                    if (!page) return;
-                    // Tamaño por defecto visible: sin clases, una imagen pequeña
-                    // queda invisible en el lienzo hasta que se redimensiona.
+                    // Sin parentId: el store inserta en la selección actual
+                    // (dentro del contenedor seleccionado o junto a él), no
+                    // siempre al final del body.
+                    // Tamaño por defecto visible: sin clases, una imagen
+                    // pequeña queda invisible en el lienzo hasta que se
+                    // redimensiona.
                     useStore.getState().insertHtml(
                       `<img src="${asset.name}" alt="" class="h-auto w-full max-w-md">`,
-                      page.root.id,
                     );
                   }}
                 >

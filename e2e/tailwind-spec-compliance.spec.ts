@@ -44,7 +44,21 @@ test("every inspector-emitted utility exists in Tailwind v4", async ({ page }) =
 
   // Clases que emiten rutas especiales (selector de assets, degradados): se
   // comprueban igual contra el runtime real.
-  emitted.push("bg-[url(photo.jpg)]", "bg-[url(https://example.com/x.png)]");
+  emitted.push(
+    "bg-[url(photo.jpg)]",
+    "bg-[url(https://example.com/x.png)]",
+    // Capa ::before de los efectos de fondo (bgFx): todas deben existir.
+    "before:absolute",
+    "before:inset-0",
+    "before:-z-10",
+    "before:content-['']",
+    "before:bg-cover",
+    "before:bg-[url(photo.jpg)]",
+    "before:blur-md",
+    "before:drop-shadow-lg",
+    "isolate",
+    "relative",
+  );
 
   await page.goto("/");
   await page.waitForSelector(".tw-app");

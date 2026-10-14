@@ -81,6 +81,9 @@ function sideOfToken(spec: UtilitySpec, base: string): string | null {
 
 /** True when the token is produced by this spec (same value domain). */
 export function tokenBelongsToSpec(spec: UtilitySpec, base: string): boolean {
+  // Rechazos explícitos: tokens que otra spec gestiona aunque compartan el
+  // patrón (p. ej. `bg-[url(...)]` es background-image, no bg-size/position).
+  if (spec.rejectBase && spec.rejectBase(base)) return false;
   if (spec.matchBase) return spec.matchBase(base) !== null;
   if (spec.prefixMap) {
     const side = sideOfToken(spec, base);

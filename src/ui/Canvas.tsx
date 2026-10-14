@@ -52,7 +52,7 @@ interface DropTarget {
 }
 
 /** Serializes the active page body for the canvas. */
-function useCanvasBody(): string {
+function useCanvasBody(assetsReady: boolean): string {
   const project = useStore((s) => s.project);
   const activePageId = useStore((s) => s.activePageId);
   const page = useStore((s) => s.activePage());
@@ -60,8 +60,10 @@ function useCanvasBody(): string {
     if (!page) return "";
     const html = serializeBodyContent(page.root, { includeIds: true });
     return inlineAssetUrls(html, project!, useStore.getState().projectDir);
+    // `assetsReady` fuerza el recómputo cuando la caché de data-URLs se lena:
+    // sin esto, una imagen insertada se veía rota hasta la siguiente edición.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, activePageId, page?.root]);
+  }, [project, activePageId, page?.root, assetsReady]);
 }
 
 export function Canvas() {
@@ -82,7 +84,6 @@ export function Canvas() {
   const lastStructure = useRef<string>("");
   const lastCss = useRef<string>("");
   const readyRef = useRef(false);
-  const bodyHtml = useCanvasBody();
 
   const [hoverRect, setHoverRect] = useState<Rect | null>(null);
   const hoverIdRef = useRef<string | null>(null);
@@ -109,6 +110,10 @@ export function Canvas() {
     margin: { top: number; right: number; bottom: number; left: number };
     padding: { top: number; right: number; bottom: number; left: number };
   } | null>(null);
+  // El cuerpo depende de assetsReady: cuando la caché de data-URLs se lena
+  // tras insertar/importar un asset, el lienzo debe recomponerse (si no, la
+  // imagen se veía rota hasta la siguiente edición).
+  const bodyHtml = useCanvasBody(assetsReady);
 
   const editorScript = useMemo(() => canvasEditorScript(), []);
 

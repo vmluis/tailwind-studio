@@ -111,6 +111,20 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   para no desbordar el panel.
 - **Tamaño por defecto al insertar imagen**: `<img … class="h-auto w-full max-w-md">`
   (antes se insertaba sin tamaño y quedaba invisible hasta redimensionarla).
+- **Correcciones de la remesa de assets**:
+  - `bg-size/position/repeat` ya **no borran** la imagen de fondo al cambiar
+    (comparten el prefijo `bg-` con `bg-[url(...)]`; ahora las specs declaran
+    `rejectBase`). Cubierto por test unitario.
+  - **Efectos solo para el fondo**: nuevo control «Background Effects» en
+    Background (blur sm–xl, shadow sm–lg). La imagen se renderiza en una capa
+    `::before` (`before:*` de Tailwind, verificado contra el runtime real) y el
+    filtro se aplica solo a esa capa, nunca al contenido. Aparece cuando hay
+    imagen de fondo; sin imagen muestra el aviso.
+  - **Placeholder roto al insertar imagen**: el lienzo ahora recompone el body
+    cuando la caché de data-URLs de assets se lena (`assetsReady` en las
+    dependencias), en lugar de esperar a la siguiente edición.
+  - **Insertar asset en la selección**: «Insert as image» ya no fuerza el final
+    del body; usa la selección actual (mismo criterio que la biblioteca).
 - **Imagen de fondo desde assets**: nueva propiedad «Background Image» en la
   sección Background del inspector; escribe `bg-[url(<asset>)]` con selector de
   los assets de imagen del proyecto. El lienzo incrusta el asset como data URL

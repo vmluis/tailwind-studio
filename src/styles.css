@@ -2449,6 +2449,17 @@ button {
 }
 
 /* Per-side value summary under spacing rows */
+.tw-spec-hint {
+  display: block;
+  font-size: 11px;
+  color: var(--color-chrome-500);
+  padding: 2px 0;
+}
+
+.dark .tw-spec-hint {
+  color: var(--color-chrome-400);
+}
+
 .tw-spec-sidesummary {
   display: block;
   font-size: 10px;
