@@ -16,15 +16,34 @@ import { walkTree, type EditorNode, type Project } from "./types";
 import { compileTailwindCss } from "./compile";
 import { SCROLL_ANIMATION_SCRIPT } from "./animations";
 
-/** Polls the preview server's version endpoint and reloads when it changes. */
+/**
+ * Cliente de recarga en vivo para las previsualizaciones del navegador.
+ *
+ * Al detectar una versión nueva NO basta con `location.reload()`: el navegador
+ * puede servir el HTML desde su caché heurística (las entradas antiguas se
+ * guardaron sin cabeceras anti-caché), y el usuario vería la misma página.
+ * Reemplazamos el documento con una copia recién descargada (`no-store`), lo
+ * que garantiza HTML, CSS y JS nuevos. Los assets Además llevan `?v=<build>`
+ * en cada rebuild (ver exportProject/cacheBust).
+ */
 export const LIVE_RELOAD_SCRIPT = `(function () {
   var last = null;
+  function reloadFresh() {
+    fetch(location.href, { cache: 'no-store' })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        document.open();
+        document.write(html);
+        document.close();
+      })
+      .catch(function () { location.reload(); });
+  }
   function check() {
     fetch('/__version', { cache: 'no-store' })
       .then(function (r) { return r.text(); })
       .then(function (v) {
         if (last === null) { last = v; return; }
-        if (v !== last) { location.reload(); }
+        if (v !== last) { last = v; reloadFresh(); }
       })
       .catch(function () { /* server restarting */ });
   }

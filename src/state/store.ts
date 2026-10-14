@@ -380,6 +380,8 @@ export interface AppState extends UiState {
   startBrowserPreview: () => Promise<void>;
   /** Stops the preview server. */
   stopBrowserPreview: () => Promise<void>;
+  /** Opens the ACTIVE page in the browser without restarting the server. */
+  focusPreviewPage: () => Promise<void>;
   /** Rebuilds the preview output (used by live reload). */
   rebuildPreview: () => Promise<void>;
   /** Exports the project as React components (JSX or TSX) + compiled CSS. */
@@ -2279,6 +2281,23 @@ export const useStore = create<AppState>((set, get) => {
     stopBrowserPreview: async () => {
       set({ previewActive: false });
       await invoke("stop_preview_server", { port: PREVIEW_PORT }).catch(() => {});
+    },
+    /**
+     * Abre en el navegador la página activa SIN tocar el servidor. Se usa al
+     * cambiar de página con el preview en marcha: el navegador sigue a la
+     * selección (no se puede recargar una pestaña ajena, pero sí enfocarla en
+     * la URL correcta).
+     */
+    focusPreviewPage: async () => {
+      const { projectDir, previewActive } = get();
+      if (!projectDir || !previewActive) return;
+      const previewUrl = previewStartUrl(get().activePage(), PREVIEW_PORT);
+      try {
+        const { openUrl } = await import("@tauri-apps/plugin-opener");
+        await openUrl(previewUrl);
+      } catch {
+        // Silencioso: el usuario siempre puede pulsar «Open in browser».
+      }
     },
 
     exportReactSite: async (destDir, dialect, opts) => {

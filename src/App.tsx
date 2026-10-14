@@ -361,6 +361,7 @@ export default function App() {
 
   // Live reload: rebuild the browser preview shortly after edits.
   const previewActive = useStore((s) => s.previewActive);
+  const activePageId = useStore((s) => s.activePageId);
   useEffect(() => {
     if (!previewActive) return;
     const id = setTimeout(() => {
@@ -368,6 +369,17 @@ export default function App() {
     }, 500);
     return () => clearTimeout(id);
   }, [previewActive, useStore((s) => s.project), useStore((s) => s.activePageId)]);
+
+  // El preview sigue a la página seleccionada: al cambiar de página con el
+  // servidor en marcha, se abre esa página en el navegador (sin reiniciar
+  // nada). El debounce evita abrir pestañas en cada cambio rápido.
+  useEffect(() => {
+    if (!previewActive || !activePageId) return;
+    const id = setTimeout(() => {
+      void useStore.getState().focusPreviewPage();
+    }, 800);
+    return () => clearTimeout(id);
+  }, [previewActive, activePageId]);
 
   // Warn before closing with unsaved changes (webview beforeunload is not
   // available in Tauri; the macOS close menu still works, autosave covers it).

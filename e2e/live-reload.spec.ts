@@ -32,14 +32,24 @@ test("live-reload script reloads the page when the version changes", async ({ pa
   await page.waitForTimeout(1800);
   expect(versionRequests).toBeGreaterThan(0);
 
-  let reloaded = false;
-  page.on("framenavigated", () => {
-    reloaded = true;
+  // La recarga ya NO es location.reload(): el script reemplaza el documento con
+  // una copia recién descargada (fetch no-store), porque el navegador puede
+  // servir el HTML cacheado. Observamos la reescritura del documento.
+  await page.evaluate(() => {
+    const w = window as unknown as { __docWrites: number };
+    w.__docWrites = 0;
+    const original = document.write.bind(document);
+    document.write = (...args: unknown[]): void => {
+      w.__docWrites += 1;
+      (original as (...a: unknown[]) => void)(...args);
+    };
   });
 
   // Bump the version as the app would after a rebuild.
   version = 2;
-  await page.waitForFunction(() => (window as unknown as { __navCount: number }).__navCount !== undefined || true, undefined, { timeout: 100 }).catch(() => {});
-  await page.waitForTimeout(2200);
-  expect(reloaded).toBe(true);
+  await page.waitForFunction(
+    () => (window as unknown as { __docWrites: number }).__docWrites > 0,
+    undefined,
+    { timeout: 5000 },
+  );
 });
