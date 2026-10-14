@@ -398,3 +398,7 @@ Bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB); smoke test OK
 sin página → index.html). 200 unitarias; e2e completo 87 pasan / 7 fallos
 preexistentes. La comprobación de extremo a extremo (servidor Tauri + plugin
 opener) corresponde a la app empaquetada.
+
+### Rebuild de producción — preview abre la página activa (INC-22)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 7.70 MiB + DMG 5.50 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
