@@ -2203,6 +2203,10 @@ export const useStore = create<AppState>((set, get) => {
           exportLabels: opts?.exportLabels ?? false,
           absolutePaths: opts?.absolutePaths ?? false,
           websiteUrl: opts?.websiteUrl ?? "",
+          // La exportación respeta el modo en que se diseñó (salvo que el
+          // diálogo indique lo contrario). En exportación final el fondo lo
+          // decide el sitio: no se impone `dark:bg-*`.
+          dark: opts?.dark ?? get().appearance === "dark",
         },
         {
           readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),

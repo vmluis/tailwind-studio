@@ -454,3 +454,17 @@ reescritura del documento vía fetch no-store). 86/86 e2e, 203 unitarias.
 - **Verificación**: e2e nuevo que distingue preview oscuro (fondo en `<html>` y
   `<body>`), exportación final oscura (sin fondo impuesto) y exportación normal
   (sin dark). 96/96 e2e.
+
+### INC-33 · La exportación ignoraba el modo oscuro
+- **Estado:** Corregida. **Reportado por el usuario**: «cuando exporto la
+  página, aunque la tenga en modo oscuro, se exporta siempre en modo claro».
+- **Causa:** `exportSite` nunca pasaba el modo a `exportProject` (decisión de
+  diseño previa: «la exportación no fuerza el modo»), pero el usuario diseña en
+  oscuro y espera que el sitio exportado lo esté.
+- **Corrección:** la exportación ahora respeta el modo de la app por defecto
+  (`dark: appearance === "dark"`) y el **diálogo de exportación tiene un toggle
+  explícito** «Export in dark mode» para anularlo. La exportación final sigue
+  **sin imponer fondo** (`dark:bg-*`): eso es del preview; el sitio decide su
+  fondo.
+- **Verificación:** e2e con `dark: true` → `class="dark"` en el `<html>` de
+  todas las páginas; sin la opción, exportación en claro. 98/98 e2e.

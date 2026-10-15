@@ -21,6 +21,11 @@ export function ExportDialog() {
   const [skipUnusedAssets, setSkipUnusedAssets] = useState(true);
   const [exportLabels, setExportLabels] = useState(false);
   const [absolutePaths, setAbsolutePaths] = useState(false);
+  // Por defecto, la exportación sigue el modo en que se diseñó (oscuro si la
+  // app está en oscuro); el usuario puede anularlo en el diálogo.
+  const [darkMode, setDarkMode] = useState(
+    () => useStore.getState().appearance === "dark",
+  );
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +55,7 @@ export function ExportDialog() {
           exportLabels,
           absolutePaths,
           websiteUrl,
+          dark: darkMode,
         });
         setReport(result);
       } else {
@@ -149,6 +155,11 @@ export function ExportDialog() {
             checked={absolutePaths}
             onChange={setAbsolutePaths}
             label="Use root-absolute asset paths (/assets/…)"
+          />
+          <Toggle
+            checked={darkMode}
+            onChange={setDarkMode}
+            label={'Export in dark mode (class="dark" on <html>)'}
           />
         </div>
       </Field>

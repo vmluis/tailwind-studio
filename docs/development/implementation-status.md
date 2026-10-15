@@ -163,6 +163,9 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   personalizado; «Open in browser» con el servidor levantado ya no lo reinicia,
   solo abre la página activa. Invariante del store: nuevo/abrir proyecto cierra
   el borrador de componentes.
+- **Exportación en oscuro (INC-33)**: la exportación respeta el modo de la app
+  y el diálogo de exportación incluye un toggle «Export in dark mode»
+  (`class="dark"` en `<html>`); la exportación final sigue sin imponer fondo.
 - **Preview oscuro/claro (INC-32)**: los builds de preview llevan el fondo
   oscuro en `<html>`/`<body>` (`darkBackground`, solo en previews) y cambiar el
   modo en el editor reconstruye el preview para pasar de oscuro a claro.

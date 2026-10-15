@@ -267,3 +267,21 @@ test("el preview oscuro lleva fondo oscuro; la exportación final no", async ({ 
   expect(plainHtml).not.toMatch(/<html[^>]*class="dark/);
   expect(bodyTag(plainHtml)).not.toContain("dark:bg-gray-950");
 });
+
+test("la exportación en oscuro sigue a la opción dark del diálogo", async ({ page }) => {
+  await page.goto("/export-harness.html");
+  await page.waitForFunction(() => window.__e2eReady === true);
+  // Con dark: la clase va al <html> de todas las páginas exportadas.
+  const dark = await page.evaluate(async () => {
+    return (await window.runExport({ dark: true })) as unknown as ExportResult;
+  });
+  const html = dark.files.find((f) => f.path === "index.html")!.content;
+  expect(html).toMatch(/<html[^>]*class="dark"/);
+  // Sin dark: la exportación queda en claro (el sitio decide su modo).
+  const light = await page.evaluate(async () => {
+    return (await window.runExport()) as unknown as ExportResult;
+  });
+  expect(light.files.find((f) => f.path === "index.html")!.content).not.toMatch(
+    /<html[^>]*class="dark"/,
+  );
+});
