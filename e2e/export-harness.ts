@@ -39,6 +39,7 @@ window.runExport = async (options?: Partial<{
   websiteUrl: string;
   cacheBust?: string;
   dark?: boolean;
+  liveReload?: boolean;
 }>): Promise<HarnessResult> => {
   // A realistic project: hero + heading + button + image, with theme token.
   const project = seedContentProject("E2E Site");
@@ -77,6 +78,7 @@ window.runExport = async (options?: Partial<{
       websiteUrl: options?.websiteUrl ?? "",
       cacheBust: options?.cacheBust,
       dark: options?.dark === true,
+      liveReload: options?.liveReload === true,
     },
     {
       readAsset: async (_dir, name) => {

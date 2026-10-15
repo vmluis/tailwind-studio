@@ -493,3 +493,8 @@ volver a claro, `<html class="dark">` solo con la opción `dark` del export.
 ### Rebuild de producción — INC-31 (modo oscuro completo)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Preview oscuro/claro (INC-32)
+**PASS** — e2e: preview oscuro con fondo en `<html>`/`<body>`; exportación
+final oscura sin fondo impuesto; exportación normal sin dark. 205 unitarias,
+96/96 e2e.

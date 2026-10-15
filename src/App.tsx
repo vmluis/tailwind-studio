@@ -372,13 +372,17 @@ export default function App() {
   // Live reload: rebuild the browser preview shortly after edits.
   const previewActive = useStore((s) => s.previewActive);
   const activePageId = useStore((s) => s.activePageId);
+  const appearance = useStore((s) => s.appearance);
   useEffect(() => {
     if (!previewActive) return;
     const id = setTimeout(() => {
       void useStore.getState().rebuildPreview();
     }, 500);
     return () => clearTimeout(id);
-  }, [previewActive, useStore((s) => s.project), useStore((s) => s.activePageId)]);
+    // La apariencia también dispara el rebuild: el preview debe pasar de
+    // oscuro a claro (y al revés) sin necesidad de editar nada más.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewActive, useStore((s) => s.project), useStore((s) => s.activePageId), appearance]);
 
   // El preview sigue a la página seleccionada: al cambiar de página con el
   // servidor en marcha, se abre esa página en el navegador (sin reiniciar

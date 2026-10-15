@@ -25,6 +25,8 @@ export interface BuildDocOptions {
   inlineCss?: string;
   /** True when the preview/canvas shows dark appearance. */
   dark?: boolean;
+  /** Dark page background for preview documents (never final exports). */
+  darkBackground?: boolean;
   /** Suppress page JS execution (canvas default). */
   runScripts?: boolean;
   /** Base href for previews inside an exported directory. */
@@ -77,10 +79,10 @@ export function buildDocument(opts: BuildDocOptions): string {
     `lang="${escapeHtmlAttr(page.meta.lang || "en")}"`,
   ];
   if (opts.dark) {
-    // En el documento de edición el fondo oscuro va también en <html> para
-    // cubrir el viewport cuando la página no llena la ventana; la exportación
-    // normal no añade nada (el sitio decide su propio modo).
-    if (opts.context === "export") htmlAttrs.push('class="dark"');
+    // En el documento de edición y en los previews el fondo oscuro va también
+    // en <html> para cubrir el viewport cuando la página no llena la ventana;
+    // la exportación normal no añade nada (el sitio decide su propio modo).
+    if (opts.context === "export" && !opts.darkBackground) htmlAttrs.push('class="dark"');
     else htmlAttrs.push('class="dark dark:bg-gray-950"');
   }
 
@@ -134,7 +136,11 @@ function bodyClassAttr(opts: BuildDocOptions): string {
   // The body carries the root node id in editing contexts so drops on
   // empty/blank canvas areas resolve to a valid insertion target. Exports
   // must never contain editor identifiers.
-  if (opts.context === "export") return "";
+  if (opts.context === "export") {
+    // Solo los previews (darkBackground) añaden el fondo oscuro; la
+    // exportación final no impone ningún fondo al sitio.
+    return opts.darkBackground ? ' class="dark:bg-gray-950"' : "";
+  }
   // En modo oscuro el lienzo/preview necesitan un fondo de página oscuro: si
   // no, la página se ve blanca y los componentes con variantes dark parece
   // que no se aplican. Es solo del documento de edición (export = sin clase).

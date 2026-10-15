@@ -235,3 +235,35 @@ test("el preview en modo oscuro exporta <html class=\"dark\">", async ({ page })
   const htmlLight = light.files.find((f) => f.path === "index.html")!.content;
   expect(htmlLight).not.toMatch(/<html[^>]*class="dark"/);
 });
+
+test("el preview oscuro lleva fondo oscuro; la exportación final no", async ({ page }) => {
+  await page.goto("/export-harness.html");
+  await page.waitForFunction(() => window.__e2eReady === true);
+
+  // Build de preview en oscuro (liveReload marca los builds de preview).
+  const preview = await page.evaluate(async () => {
+    return (await window.runExport({ dark: true, liveReload: true })) as unknown as ExportResult;
+  });
+  const previewHtml = preview.files.find((f) => f.path === "index.html")!.content;
+  expect(previewHtml).toMatch(/<html[^>]*class="dark dark:bg-gray-950"/);
+  expect(previewHtml).toMatch(/<body[^>]*class="dark:bg-gray-950"/);
+
+  // Exportación final en oscuro (el usuario forzó dark en su sitio): clase
+  // dark pero SIN fondo impuesto por la app. Se comprueba la etiqueta <body>
+  // (el contenido del usuario puede tener sus propias clases dark:*).
+  const bodyTag = (html: string): string => /<body[^>]*>/.exec(html)?.[0] ?? "";
+  const finalDark = await page.evaluate(async () => {
+    return (await window.runExport({ dark: true })) as unknown as ExportResult;
+  });
+  const finalHtml = finalDark.files.find((f) => f.path === "index.html")!.content;
+  expect(finalHtml).toMatch(/<html[^>]*class="dark"/);
+  expect(bodyTag(finalHtml)).not.toContain("dark:bg-gray-950");
+
+  // Exportación final normal: sin dark ni fondo.
+  const plain = await page.evaluate(async () => {
+    return (await window.runExport()) as unknown as ExportResult;
+  });
+  const plainHtml = plain.files.find((f) => f.path === "index.html")!.content;
+  expect(plainHtml).not.toMatch(/<html[^>]*class="dark/);
+  expect(bodyTag(plainHtml)).not.toContain("dark:bg-gray-950");
+});

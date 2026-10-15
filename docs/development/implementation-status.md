@@ -163,6 +163,9 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   personalizado; «Open in browser» con el servidor levantado ya no lo reinicia,
   solo abre la página activa. Invariante del store: nuevo/abrir proyecto cierra
   el borrador de componentes.
+- **Preview oscuro/claro (INC-32)**: los builds de preview llevan el fondo
+  oscuro en `<html>`/`<body>` (`darkBackground`, solo en previews) y cambiar el
+  modo en el editor reconstruye el preview para pasar de oscuro a claro.
 - **Modo oscuro completo (INC-31)**: el lienzo ya no se ve blanco en oscuro
   (`dark:bg-gray-950` en `<html>`/`<body>` del documento de edición), lienzo y
   app arrancan en el mismo modo, y el preview del navegador recibe

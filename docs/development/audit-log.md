@@ -436,3 +436,21 @@ reescritura del documento vía fetch no-store). 86/86 e2e, 203 unitarias.
 - **Verificación**: e2e nuevos — fondo oscuro real del lienzo (idobjetdown y
   vuelta), `<html class="dark">` solo con la opción `dark`, toggle app+lienzo.
   94/94 e2e.
+
+### INC-32 · Preview: body sin fondo oscuro y preview que no cambia a claro
+- **Estado:** Corregida. **Reportado por el usuario**: «en la preview de
+  navegador, el body no tiene el color oscuro, y aunque ponga modo claro en el
+  editor, la preview sigue siendo en oscuro».
+- **Causa 1**: el fondo oscuro (`dark:bg-gray-950`) solo se añadía al
+  documento de EDICIÓN; los builds de preview (mismo contexto «export») no lo
+  llevaban. Ahora `ExportOptions.darkBackground` lo aplica **solo** cuando
+  `dark && liveReload` (build de preview); la exportación final nunca impone
+  fondo (comprobado sobre la etiqueta `<body>`, ya que el contenido del
+  usuario puede tener sus propias clases `dark:*`).
+- **Causa 2**: el cambio de apariencia no reconstruía el preview (el efecto de
+  rebuild solo dependía del proyecto y la página activa), así que al pasar a
+  claro el navegador seguía mostrando el HTML oscuro anterior. La apariencia
+  entra ahora en las dependencias del rebuild (500ms de debounce).
+- **Verificación**: e2e nuevo que distingue preview oscuro (fondo en `<html>` y
+  `<body>`), exportación final oscura (sin fondo impuesto) y exportación normal
+  (sin dark). 96/96 e2e.

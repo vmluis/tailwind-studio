@@ -82,6 +82,12 @@ export interface ExportOptions {
    */
   dark?: boolean;
   /**
+   * Fondo de página oscuro (`dark:bg-gray-950` en `<html>`/`<body>`). Lo usa
+   * la previsualización para que el modo oscuro se vea completo; la
+   * exportación normal NUNCA lo añade (el sitio decide su fondo).
+   */
+  darkBackground?: boolean;
+  /**
    * Sufijo anti-caché para los assets del preview (`?v=…`). Cada rebuild usa
    * uno distinto, de modo que el navegador NO pueda reutilizar el CSS/JS
    * anterior aunque los haya cacheado (las cabeceras no-store no invalidan
@@ -381,6 +387,9 @@ export async function exportProject(
       // La previsualización refleja el modo de la app; la exportación normal
       // no lo pone (el sitio decide su propio modo oscuro).
       dark: options.dark === true,
+      // Fondo oscuro de página SOLO en previews (liveReload = build de
+      // preview); la exportación final no fuerza ningún fondo.
+      darkBackground: options.dark === true && options.liveReload === true,
       cssHref: options.cacheBust
         ? `${options.absolutePaths ? "/assets/main.css" : "assets/main.css"}?v=${options.cacheBust}`
         : options.absolutePaths
