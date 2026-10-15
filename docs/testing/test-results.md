@@ -507,3 +507,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 **PASS** — la exportación pasa `dark` desde el modo de la app (con toggle en el
 diálogo); e2e verifica `class="dark"` en el `<html>` exportado con la opción y
 su ausencia sin ella. 205 unitarias, 98/98 e2e.
+
+### Rebuild de producción — INC-33 (exportación en oscuro)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
