@@ -40,6 +40,7 @@ window.runExport = async (options?: Partial<{
   cacheBust?: string;
   dark?: boolean;
   liveReload?: boolean;
+  darkBackground?: boolean;
 }>): Promise<HarnessResult> => {
   // A realistic project: hero + heading + button + image, with theme token.
   const project = seedContentProject("E2E Site");
@@ -79,6 +80,8 @@ window.runExport = async (options?: Partial<{
       cacheBust: options?.cacheBust,
       dark: options?.dark === true,
       liveReload: options?.liveReload === true,
+      // Pasar undefined (no false) para que exportProject aplique su default.
+      darkBackground: options?.darkBackground,
     },
     {
       readAsset: async (_dir, name) => {

@@ -511,3 +511,7 @@ su ausencia sin ella. 205 unitarias, 98/98 e2e.
 ### Rebuild de producción — INC-33 (exportación en oscuro)
 **PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Exportación oscura con fondo (INC-34)
+**PASS** — e2e: preview oscuro, exportación oscura con fondo en `<html>`/`<body>`
+y exportación en claro sin clases dark. 205 unitarias, 98/98 e2e.

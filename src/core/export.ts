@@ -387,9 +387,10 @@ export async function exportProject(
       // La previsualización refleja el modo de la app; la exportación normal
       // no lo pone (el sitio decide su propio modo oscuro).
       dark: options.dark === true,
-      // Fondo oscuro de página SOLO en previews (liveReload = build de
-      // preview); la exportación final no fuerza ningún fondo.
-      darkBackground: options.dark === true && options.liveReload === true,
+      // Fondo oscuro de página: lo pide quien llama (exportación en oscuro o
+      // preview); por defecto, solo los previews lo llevaban.
+      darkBackground:
+        options.darkBackground ?? (options.dark === true && options.liveReload === true),
       cssHref: options.cacheBust
         ? `${options.absolutePaths ? "/assets/main.css" : "assets/main.css"}?v=${options.cacheBust}`
         : options.absolutePaths

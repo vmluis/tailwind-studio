@@ -468,3 +468,20 @@ reescritura del documento vía fetch no-store). 86/86 e2e, 203 unitarias.
   fondo.
 - **Verificación:** e2e con `dark: true` → `class="dark"` en el `<html>` de
   todas las páginas; sin la opción, exportación en claro. 98/98 e2e.
+
+### INC-34 · La exportación en oscuro no llevaba el fondo de página
+- **Estado:** Corregida. **Reportado por el usuario**: «no está añadiendo la
+  clase al body (class="dark:bg-gray-950") aunque he seleccionado exportar como
+  modo oscuro».
+- **Causa 1 (diseño)**: en INC-33 dejé el fondo oscuro solo para previews; la
+  exportación final no lo incluía. Ahora `exportSite` pasa `darkBackground`
+  junto a `dark`: **lo que se diseña en oscuro se exporta en oscuro**, fondo
+  incluido, para que el sitio coincida con el editor.
+- **Causa 2 (bug real en el pipeline)**: `exportProject` sobreescribía el
+  `darkBackground` recibido con su propio cálculo (`dark && liveReload`),
+  ignorando la opción explícita. Ahora respeta el valor recibido
+  (`options.darkBackground ?? …`).
+- **Causa 3 (test)**: el arnés de e2e pasaba `darkBackground: false` explícito
+  cuando no se indicaba, anulando el default del pipeline. Se pasa `undefined`.
+- **Verificación**: e2e distingue preview oscuro, exportación oscura (clase +
+  fondo en `<html>`/`<body>`) y exportación en claro (sin nada). 98/98 e2e.
