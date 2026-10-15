@@ -489,3 +489,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 **PASS** — e2e: fondo oscuro real del lienzo (no blanco), retirada correcta al
 volver a claro, `<html class="dark">` solo con la opción `dark` del export.
 205 unitarias, 94/94 e2e.
+
+### Rebuild de producción — INC-31 (modo oscuro completo)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
