@@ -498,3 +498,7 @@ Smoke test: release vivo tras 7s, sin errores en stderr.
 **PASS** — e2e: preview oscuro con fondo en `<html>`/`<body>`; exportación
 final oscura sin fondo impuesto; exportación normal sin dark. 205 unitarias,
 96/96 e2e.
+
+### Rebuild de producción — INC-32 (preview oscuro/claro)
+**PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
+Smoke test: release vivo tras 7s, sin errores en stderr.
