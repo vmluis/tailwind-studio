@@ -76,6 +76,12 @@ export interface ExportOptions {
   /** Inject the live-reload script (preview builds only). */
   liveReload?: boolean;
   /**
+   * Aplica `class="dark"` al <html> del documento generado. Lo usan las
+   * previsualizaciones para reflejar el modo de la app; la exportación normal
+   * no lo pone (el sitio decide su propio modo oscuro).
+   */
+  dark?: boolean;
+  /**
    * Sufijo anti-caché para los assets del preview (`?v=…`). Cada rebuild usa
    * uno distinto, de modo que el navegador NO pueda reutilizar el CSS/JS
    * anterior aunque los haya cacheado (las cabeceras no-store no invalidan
@@ -372,6 +378,9 @@ export async function exportProject(
       page,
       context: "export",
       bodyHtml: options.minifyHtml ? minifyHtml(labelled) : labelled,
+      // La previsualización refleja el modo de la app; la exportación normal
+      // no lo pone (el sitio decide su propio modo oscuro).
+      dark: options.dark === true,
       cssHref: options.cacheBust
         ? `${options.absolutePaths ? "/assets/main.css" : "assets/main.css"}?v=${options.cacheBust}`
         : options.absolutePaths

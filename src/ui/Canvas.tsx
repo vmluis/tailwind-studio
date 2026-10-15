@@ -223,14 +223,16 @@ export function Canvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewMode, fullRender, post]);
 
-  // Dark class toggle without a full render.
+  // Appearance change: rebuild the iframe document (html class + page
+  // background follow the mode). Patching the DOM from here was unreliable
+  // across engines; a full render is deterministic.
   useEffect(() => {
-    const iframe = iframeRef.current;
-    const doc = iframe?.contentDocument;
-    if (doc?.documentElement) {
-      doc.documentElement.classList.toggle("dark", previewDark);
-    }
-  }, [previewDark]);
+    lastStructure.current = "";
+    readyRef.current = false;
+    const activePage = useStore.getState().activePage();
+    if (activePage) fullRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewDark, fullRender]);
 
   // Interact mode: preview toggling.
   useEffect(() => {

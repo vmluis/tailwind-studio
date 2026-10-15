@@ -163,6 +163,11 @@ Last updated: 2026-10-14 (all 3 user-requested tiers; 133 unit / 47 e2e / 15 Rus
   personalizado; «Open in browser» con el servidor levantado ya no lo reinicia,
   solo abre la página activa. Invariante del store: nuevo/abrir proyecto cierra
   el borrador de componentes.
+- **Modo oscuro completo (INC-31)**: el lienzo ya no se ve blanco en oscuro
+  (`dark:bg-gray-950` en `<html>`/`<body>` del documento de edición), lienzo y
+  app arrancan en el mismo modo, y el preview del navegador recibe
+  `<html class="dark">` vía `ExportOptions.dark` (la exportación normal sigue
+  sin forzarlo). El cambio de modo regenera el documento del lienzo.
 - **Importar sin proyecto + toggle de apariencia (INC-30)**: importar HTML
   (plano o carpeta) desde la bienvenida ya no exige crear proyecto antes —lo
   crea a partir del sitio importado—. El toggle claro/oscuro del toolbar ahora

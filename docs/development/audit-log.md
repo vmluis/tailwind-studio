@@ -413,3 +413,26 @@ reescritura del documento vía fetch no-store). 86/86 e2e, 203 unitarias.
   `class` de `<html>` de la app Y del iframe del lienzo (ida y vuelta);
   importar HTML desde la bienvenida crea el proyecto y renderiza la página
   importada. 90/90 e2e.
+
+### INC-31 · Modo oscuro: lienzo con página blanca y preview siempre claro
+- **Estado:** Corregida. **Reportado por el usuario**.
+- **Causa 1 — el lienzo se veía blanco en oscuro**: el `<html class="dark">`
+  llegaba al iframe, pero el **fondo de la página** no: los componentes con
+  variantes `dark:` se adaptaban sobre un fondo blanco (y los que no las
+  tienen, como el navbar, «seguían en claro»). Ahora el documento de edición
+  lleva `dark:bg-gray-950` en `<html>` y `<body>` (solo en canvas/preview;
+  la exportación normal no añade clase: el sitio decide su modo).
+- **Causa 2 — la app arrancaba en oscuro pero el lienzo en claro**:
+  `previewDark` (lienzo) y `appearance` (app) se sincronizaban solo al pulsar
+  el toggle, no al inicio. Ahora `previewDark` arranca según `appearance`
+  (por defecto y al restaurar preferencias).
+- **Causa 3 — el preview del navegador siempre en claro**: `exportProject` no
+  recibía el modo, así que el `<html>` del preview nunca llevaba `dark`.
+  Nuevo `ExportOptions.dark`: los builds de preview pasan
+  `dark: appearance === "dark"`; la exportación normal no lo usa.
+- **Robustez**: el cambio de modo **regenera** el documento del lienzo en vez
+  de parchear `classList` (el parcheo dejaba restos y no funcionaba igual en
+  todos los motores — webkit lo destapó).
+- **Verificación**: e2e nuevos — fondo oscuro real del lienzo (idobjetdown y
+  vuelta), `<html class="dark">` solo con la opción `dark`, toggle app+lienzo.
+  94/94 e2e.

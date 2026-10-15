@@ -76,7 +76,13 @@ export function buildDocument(opts: BuildDocOptions): string {
   const htmlAttrs = [
     `lang="${escapeHtmlAttr(page.meta.lang || "en")}"`,
   ];
-  if (opts.dark) htmlAttrs.push('class="dark"');
+  if (opts.dark) {
+    // En el documento de edición el fondo oscuro va también en <html> para
+    // cubrir el viewport cuando la página no llena la ventana; la exportación
+    // normal no añade nada (el sitio decide su propio modo).
+    if (opts.context === "export") htmlAttrs.push('class="dark"');
+    else htmlAttrs.push('class="dark dark:bg-gray-950"');
+  }
 
   const baseTag = opts.baseHref ? `<base href="${escapeHtmlAttr(opts.baseHref)}">` : "";
 
@@ -129,7 +135,11 @@ function bodyClassAttr(opts: BuildDocOptions): string {
   // empty/blank canvas areas resolve to a valid insertion target. Exports
   // must never contain editor identifiers.
   if (opts.context === "export") return "";
-  return ` data-tw-id="${opts.page.root.id}"${opts.context === "canvas" ? " data-canvas=\"true\"" : ""}`;
+  // En modo oscuro el lienzo/preview necesitan un fondo de página oscuro: si
+  // no, la página se ve blanca y los componentes con variantes dark parece
+  // que no se aplican. Es solo del documento de edición (export = sin clase).
+  const darkBg = opts.dark ? ' class="dark:bg-gray-950"' : "";
+  return `${darkBg} data-tw-id="${opts.page.root.id}"${opts.context === "canvas" ? ' data-canvas="true"' : ""}`;
 }
 
 /** Compiles plain CSS blocks for a project/page in cascade order. */

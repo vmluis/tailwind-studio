@@ -39,6 +39,12 @@ export default function App() {
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         setUi(parsed as never);
+        // El lienzo debe arrancar en el mismo modo que la app: si no, la app
+        // restaura oscuro pero el lienzo se ve claro (o al revés).
+        const appearance = parsed["appearance"];
+        if (appearance === "light" || appearance === "dark") {
+          useStore.getState().setUi({ previewDark: appearance === "dark" });
+        }
       }
     } catch {
       // ignore malformed prefs

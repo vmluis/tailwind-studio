@@ -219,3 +219,19 @@ test("los builds de preview añaden anti-caché a los assets", async ({ page }) 
   expect(bustedHtml).toContain('href="assets/main.css?v=abc123"');
   expect(bustedHtml).toContain('<script src="assets/scroll-animations.js?v=abc123" defer></script>');
 });
+
+test("el preview en modo oscuro exporta <html class=\"dark\">", async ({ page }) => {
+  await page.goto("/export-harness.html");
+  await page.waitForFunction(() => window.__e2eReady === true);
+  const dark = await page.evaluate(async () => {
+    return (await window.runExport({ dark: true })) as unknown as ExportResult;
+  });
+  const html = dark.files.find((f) => f.path === "index.html")!.content;
+  expect(html).toMatch(/<html[^>]*class="dark"/);
+  // Sin la opción, no se fuerza el modo (el sitio decide).
+  const light = await page.evaluate(async () => {
+    return (await window.runExport()) as unknown as ExportResult;
+  });
+  const htmlLight = light.files.find((f) => f.path === "index.html")!.content;
+  expect(htmlLight).not.toMatch(/<html[^>]*class="dark"/);
+});

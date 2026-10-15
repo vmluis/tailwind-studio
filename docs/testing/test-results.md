@@ -484,3 +484,8 @@ bienvenida crea el proyecto y renderiza la página importada (205 unitarias,
 ### Rebuild de producción — INC-30
 **PASS** — bundle regenerado (`Tailwind Studio.app` 6.59 MiB + DMG 3.23 MiB).
 Smoke test: release vivo tras 7s, sin errores en stderr.
+
+### Modo oscuro completo (INC-31)
+**PASS** — e2e: fondo oscuro real del lienzo (no blanco), retirada correcta al
+volver a claro, `<html class="dark">` solo con la opción `dark` del export.
+205 unitarias, 94/94 e2e.

@@ -28,6 +28,34 @@ test("el toggle de modo claro/oscuro cambia la app y el lienzo", async ({ page }
   expect(await page.evaluate(() => document.documentElement.className)).toBe("dark");
 });
 
+/** En modo oscuro el lienzo necesita fondo de página oscuro. */
+test("el lienzo en oscuro tiene fondo oscuro (no página blanca)", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".tw-app");
+  await page.locator(".tw-welcome-card input.tw-input").fill("DarkBg");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await page.waitForTimeout(1500);
+
+  const canvasBg = async (): Promise<string> => {
+    const frame = page.frames().find((f) => f !== page.mainFrame());
+    if (!frame) return "(sin frame)";
+    return frame.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  };
+  // La app arranca en oscuro: el body del lienzo debe tener fondo oscuro.
+  const bgDark = await canvasBg();
+  expect(bgDark).not.toBe("rgb(255, 255, 255)");
+  expect(bgDark).not.toBe("rgba(0, 0, 0, 0)");
+
+  // En claro, el fondo oscuro desaparece del documento (el blanco lo aporta el
+  // propio lienzo, no una clase).
+  await page.getByTitle(/light mode|dark mode/i).click();
+  await page.waitForTimeout(1000);
+  const frame = page.frames().find((f) => f !== page.mainFrame());
+  const bodyClass = frame ? await frame.evaluate(() => document.body.className) : "";
+  expect(bodyClass).not.toContain("dark:bg-gray-950");
+  expect(await frame!.evaluate(() => document.documentElement.className)).toBe("");
+});
+
 /** Importar HTML sin proyecto previo: debe crear el proyecto a partir del sitio. */
 test("importar HTML desde la bienvenida crea el proyecto", async ({ page }) => {
   await page.goto("/");

@@ -171,7 +171,7 @@ const DEFAULT_UI: UiState = {
   codeTab: "html",
   viewport: DEVICE_PRESETS[0]!,
   zoom: 1,
-  previewDark: false,
+  previewDark: true,
   inspectorSection: "layout",
   activeVariants: [],
   libraryQuery: "",
@@ -2230,6 +2230,7 @@ export const useStore = create<AppState>((set, get) => {
             websiteUrl: "",
             liveReload: true,
             cacheBust: Date.now().toString(36),
+            dark: get().appearance === "dark",
           }, {
             readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
             writeFiles: exportInvoke.writeFiles,
@@ -2286,6 +2287,8 @@ export const useStore = create<AppState>((set, get) => {
           websiteUrl: "",
           liveReload: true,
           cacheBust: Date.now().toString(36),
+          // El preview refleja el modo de la app (clase dark en <html>).
+          dark: get().appearance === "dark",
         }, {
           readAsset: (dir, name) => invoke<string>("read_asset_data_url", { projectDir: dir, fileName: name }),
           writeFiles: exportInvoke.writeFiles,
