@@ -7,7 +7,7 @@ HTML/CSS/JS stays available when a class is not enough. The result exports as a
 plain static site whose stylesheet is compiled by Tailwind itself from the
 content that is actually used.
 
-![The workspace: component library, live canvas, inspector and code editor](docs/screenshots/screenshot-workspace.png)
+![The workspace in dark mode: component library, live canvas, inspector and code editor](docs/screenshots/screenshot-workspace-dark.png)
 
 ## What it does
 
@@ -29,9 +29,12 @@ content that is actually used.
 - **Real export.** Semantic HTML, local assets and an `assets/main.css`
   compiled on the machine, written atomically to the destination you choose.
 
-| Inspector and code editor | Welcome screen |
+The whole interface switches between dark and light, and the canvas preview
+follows, so a page can be designed in the mode it will be read in.
+
+| Light mode | Welcome screen |
 | --- | --- |
-| ![Utilities for the selected element](docs/screenshots/screenshot-inspector.png) | ![Creating a project](docs/screenshots/screenshot-welcome.png) |
+| ![The same workspace in light mode](docs/screenshots/screenshot-workspace-light.png) | ![Creating a project](docs/screenshots/screenshot-welcome.png) |
 
 ## How it works
 
@@ -110,8 +113,6 @@ example, JavaScript-based Tailwind plugins cannot run inside the app's WebKit
 compiler, so a site that needs one is exported and rebuilt with the Tailwind
 CLI. The [user guide](docs/user/user-guide.md) walks through the interface.
 
-Tailwind Studio is an original implementation.
-
 ## License
 
-MIT. See [LICENSE](LICENSE).
+AGPL-3.0. See [LICENSE](LICENSE).

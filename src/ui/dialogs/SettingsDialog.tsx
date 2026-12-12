@@ -147,8 +147,7 @@ export function SettingsDialog() {
           </p>
           <p className="tw-dialog-hint">
             Tailwind CSS is compiled locally (its own v4 compiler runs on your machine); exported sites contain
-            real, static CSS. this is an original
-            implementation with original branding and an original component library.
+            real, static CSS. The canvas, the design system and the component library are built for this app.
           </p>
         </div>
       ) : null}
