@@ -1,88 +1,117 @@
 # Tailwind Studio
 
-A native macOS visual website builder powered by **Tailwind CSS v4**.
+A macOS application for building static websites visually with Tailwind CSS.
+Components are dragged onto a canvas that renders the real page, properties are
+edited in an inspector that writes valid Tailwind utilities, and the underlying
+HTML/CSS/JS stays available when a class is not enough. The result exports as a
+plain static site whose stylesheet is compiled by Tailwind itself from the
+content that is actually used.
 
-Create responsive, multi-page websites by dragging components onto a live
-canvas, styling them through a utility-aware inspector, and dropping into the
-underlying HTML/CSS/JS whenever you want code-level control. Projects save to
-a versioned `.tws` project directory and export to a standard static website
-with Tailwind CSS compiled from your actual content.
+![The workspace: component library, live canvas, inspector and code editor](docs/screenshots/screenshot-workspace.png)
 
-## Highlights
+## What it does
 
-- **Real visual editing** — the canvas renders the actual page (Tailwind
-  compiled live) with selection, hover, inline text editing, drag-and-drop
-  insertion, and a synchronized document outline.
-- **Tailwind-first styling** — the inspector maps CSS properties to valid
-  Tailwind utilities: layout, spacing, typography, colors, backgrounds,
-  borders, effects, responsive breakpoints (`sm…2xl`) and state variants
-  (`hover:`, `focus:`, `dark:` …). Unknown/arbitrary classes are preserved.
-- **Reusable components** — turn any selection into a named component with
+- **Visual editing.** The canvas renders the real page with Tailwind compiled
+  live. Selection, hover, inline text editing, drag and drop from the library,
+  and a document outline that stays in sync with the canvas.
+- **Tailwind-first inspector.** Layout, spacing, typography, colour,
+  background, borders and effects are edited as utilities: breakpoints
+  (`sm`…`2xl`) and states (`hover:`, `focus:`, `dark:` …). Classes it does not
+  understand are preserved, never rewritten.
+- **Code when you need it.** HTML, CSS and JS editors (CodeMirror 6) with an
+  explicit Apply. The visual model and the source never overwrite each other
+  silently.
+- **Reusable components.** Any selection can become a named component with
   editable text properties; instances update together.
-- **Code when you want it** — HTML/CSS/JS editors (CodeMirror 6) with explicit
-  Apply; the visual model and source never overwrite each other silently.
-- **Real projects** — multi-page, assets, design tokens, Google Fonts, safelist,
-  autosave recovery snapshots, undo/redo with coalesced transactions.
-- **Real export** — semantic HTML + `assets/main.css` compiled by Tailwind's
-  own v4 compiler on your machine + local assets, atomically written to a
-  destination you choose.
+- **Real projects.** Several pages, assets, design tokens, Google Fonts and a
+  safelist, with undo/redo across coalesced edits and autosave recovery
+  snapshots.
+- **Real export.** Semantic HTML, local assets and an `assets/main.css`
+  compiled on the machine, written atomically to the destination you choose.
 
-## Prerequisites
+| Inspector and code editor | Welcome screen |
+| --- | --- |
+| ![Utilities for the selected element](docs/screenshots/screenshot-inspector.png) | ![Creating a project](docs/screenshots/screenshot-welcome.png) |
 
-- macOS 14+ (arm64), Xcode command line tools
-- [Node.js](https://nodejs.org/) 20+
-- [Rust](https://rustup.rs/) 1.85+ (for `edition = "2024"`)
-- pnpm (`corepack enable`)
+## How it works
 
-## Setup
+The editor keeps a structured document — stable ids, an attribute map, ordered
+class tokens and component metadata — as the single source of truth. The canvas,
+outline, inspector, code editor and export are all projections of that model;
+the rendered DOM is never edited directly. That is what makes changing a
+breakpoint or a variant a model operation instead of a DOM patch, and what keeps
+the code editor and the canvas honest with each other.
 
-```bash
-pnpm install          # installs deps, copies the Tailwind browser runtime
-pnpm tauri dev        # launch the desktop app in development
-```
+The Tailwind v4 browser build (`@tailwindcss/browser`, the same code as the npm
+package) runs inside the app's WebKit view, so the canvas and the exported
+stylesheet go through the same compiler. Choices and their trade-offs are
+recorded in [`docs/architecture/decisions.md`](docs/architecture/decisions.md).
 
-## Testing
+The Rust side is a small trust boundary: file reads, writes, asset imports and
+renames go through commands that validate paths against a home/Volumes/tmp
+scope, reject traversal and write atomically. The web layer cannot touch the
+filesystem on its own.
 
-```bash
-pnpm typecheck        # strict TypeScript check
-pnpm test             # unit + integration tests (Vitest)
-pnpm test:e2e         # Playwright checks on generated sites
-```
+## Projects and export
 
-## Build
-
-```bash
-pnpm tauri build      # produces src-tauri/target/release/bundle/{app,dmg}
-```
-
-Latest verified build: `Tailwind Studio.app` (6.04 MiB) +
-`Tailwind Studio_0.1.0_aarch64.dmg` (4.78 MiB).
-
-## Documentation
-
-- `AGENTS.md` — persistent engineering instructions
-- `docs/architecture/decisions.md` — ADRs
-- `docs/development/implementation-status.md` — milestone/feature status
-- `docs/testing/` — test plan & results
-- `docs/release/known-limitations.md` — honest limitations + alternatives
-
-## Project format
-
-A project is a directory `<Name>.tws/`:
+A project is a directory:
 
 ```
-Name.tws/
-  project.json     # the full project document (schemaVersion 1)
-  assets/          # images, fonts, other files
+Portfolio.tws/
+  project.json     # the whole document (schemaVersion 1)
+  assets/          # images and fonts
   .recovery/       # autosave snapshots
 ```
 
-Exports are always written to a **separate** destination and never modify the
-project.
+Export always writes to a separate destination and never modifies the project:
+`index.html` and the other pages, `assets/` and a compiled `assets/main.css`.
+The output is a normal static site.
+
+## Requirements
+
+- macOS 14+ (arm64) and the Xcode command line tools
+- Node.js 20+ and pnpm (`corepack enable`)
+- Rust 1.85+ for `edition = "2024"`
+
+## Running it
+
+```sh
+pnpm install        # installs dependencies and copies the Tailwind browser runtime
+pnpm tauri dev      # the desktop app in development
+```
+
+A release bundle is built with `pnpm tauri build`, leaving the app and the dmg
+in `src-tauri/target/release/bundle/`. The last verified build was 6.0 MiB for
+the app and 4.8 MiB for the dmg.
+
+The frontend also runs in a plain browser at `http://localhost:1420`
+(`pnpm dev`) for the parts that do not need the filesystem.
+
+## Testing
+
+```sh
+pnpm typecheck      # strict TypeScript
+pnpm test           # 205 unit and integration tests (Vitest)
+pnpm test:e2e       # 16 Playwright specs, 49 tests (Chromium and WebKit)
+```
+
+The E2E suite covers the shell and welcome flow, drag and drop on the canvas,
+the inspector and its variants, the code editor, components, outline, preview,
+import, export rendering and Tailwind class compliance. On the Rust side,
+`cargo test` runs 19 tests around path validation and the file commands.
 
 ## Status
 
-Milestones 0–6 implemented (research, shell, document model + canvas, Tailwind
-styling engine, projects + code editor, components, import/preview/export).
-See `docs/development/implementation-status.md` for verified status and known
-limitations.
+The app is usable end to end: create a multi-page project, lay out and style it,
+edit the code where needed, preview and export. Current limits, with the reason
+and the workaround for each, are in
+[`docs/release/known-limitations.md`](docs/release/known-limitations.md) — for
+example, JavaScript-based Tailwind plugins cannot run inside the app's WebKit
+compiler, so a site that needs one is exported and rebuilt with the Tailwind
+CLI. The [user guide](docs/user/user-guide.md) walks through the interface.
+
+Tailwind Studio is an original implementation.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
