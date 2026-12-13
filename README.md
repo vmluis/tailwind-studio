@@ -7,6 +7,10 @@ HTML/CSS/JS stays available when a class is not enough. The result exports as a
 plain static site whose stylesheet is compiled by Tailwind itself from the
 content that is actually used.
 
+[Download for macOS](https://github.com/vmluis/tailwind-studio/releases/latest) ·
+[Watch the 20-second demo](https://github.com/vmluis/tailwind-studio/releases/download/v0.1.0/tailwind-studio-demo.mp4) ·
+[User guide](docs/user/user-guide.md) · [Tests](https://github.com/vmluis/tailwind-studio/actions/workflows/ci.yml)
+
 ![The workspace in dark mode: component library, live canvas, inspector and code editor](docs/screenshots/screenshot-workspace-dark.png)
 
 ## What it does
@@ -84,8 +88,11 @@ pnpm tauri dev      # the desktop app in development
 ```
 
 A release bundle is built with `pnpm tauri build`, leaving the app and the dmg
-in `src-tauri/target/release/bundle/`. The last verified build was 6.0 MiB for
-the app and 4.8 MiB for the dmg.
+in `src-tauri/target/release/bundle/`. The last verified build was 6.6 MiB for
+the app and 3.2 MiB for the dmg.
+
+The published dmg is ad-hoc signed, not notarised, so macOS asks before opening
+it the first time: right-click the app and choose Open.
 
 The frontend also runs in a plain browser at `http://localhost:1420`
 (`pnpm dev`) for the parts that do not need the filesystem.
